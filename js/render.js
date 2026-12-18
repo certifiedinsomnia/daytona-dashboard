@@ -29,7 +29,7 @@ function statRows(pairs, target) {
   return pairs.map(([label, s]) => `<div class="stat-row">
     <div class="row"><h3>${esc(label)}</h3><span class="hero-num num">${money(s.med)}</span></div>
     <p class="note num">median · n=${s.n} · ${money(s.lo)} to ${money(s.hi)}${target ? ` · ${s.med <= target ? money(target-s.med)+" under target" : money(s.med-target)+" over target"}` : ""}</p>
-    <div class="bar"><span style="width:${Math.min(100, s.med/16)}%"></span>${target ? `<i style="left:${target/16}%"></i>` : ""}</div>
+    <div class="bar"><span data-w="${Math.min(100, s.med/16)}"></span>${target ? `<i data-l="${target/16}"></i>` : ""}</div>
   </div>`).join("");
 }
 function listingCard(l, ui) {
@@ -114,7 +114,7 @@ export function renderAll(data, ui = {}) {
       <p class="mt6">The market fits the budget. What doesn't fit yet is the term: most posts say available now, and none confirms holding a room to mid-February through Daytona 500.</p></article>
     <div class="section-head"><h2>By type</h2></div><article class="card">${statRows(groupBy(main,"type"),t.target)}</article>
     <div class="section-head"><h2>Distribution</h2></div>
-    <article class="card">${buckets.map(([lo,n])=>`<div class="dist-row"><span class="note num">$${lo}</span><div class="bar"><span style="width:${n/maxB*100}%"></span></div><b class="num">${n}</b></div>`).join("")}
+    <article class="card">${buckets.map(([lo,n])=>`<div class="dist-row"><span class="note num">$${lo}</span><div class="bar"><span data-w="${n/maxB*100}"></span></div><b class="num">${n}</b></div>`).join("")}
       <p class="note mt6">Each bar is a $100 band. Most of the market sits between $800 and $1,200.</p></article>
     <div class="section-head"><h2>By source</h2></div>
     <article class="card">${statRows(groupBy(main,"source"),t.target)}<p class="note mt6">Facebook and Craigslist run cheapest. Furnished Finder costs more and brings calendars, reviews and stated terms.</p></article>

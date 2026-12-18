@@ -573,6 +573,11 @@ function render() {
   if (!unlocked || !state.data) return;
   const pages = renderAll(state.data, { statuses: state.statuses, filters: state.filters, canWrite: writerEmails.includes(String(state.user?.email||'').toLowerCase()) });
   for (const [key, html] of Object.entries(pages)) $(`[data-page="${key}"]`).innerHTML = html;
+  // The CSP (style-src 'self') blocks inline style attributes, so bar
+  // widths travel as data attributes and get applied through the CSSOM,
+  // which the policy allows. Without this every bar renders full width.
+  $$("[data-w]").forEach((el) => { el.style.width = `${el.dataset.w}%`; });
+  $$("[data-l]").forEach((el) => { el.style.left = `${el.dataset.l}%`; });
 }
 function switchTab(tab) {
   if (!TITLES[tab]) tab = "home";
