@@ -1,0 +1,206 @@
+:root{
+  /* Measured from the public CSS of the real Fine USA Logistics Dashboard
+     (17/12/2026): warm white page, white cards, navy only for headings,
+     primary buttons, active tabs, and chips. No large navy blocks, and
+     no dark mode, same as the original. */
+  color-scheme:light;
+  --bg:#f8f7f5; --surface:#ffffff; --ink:#1c1d2b; --muted:#6b6a75;
+  --line:#e4e1db; --line-soft:#efece7;
+  --brand:#212483; --brand-hover:#2d31a6; --brand-tint:#eef0fa;
+  --down:#cd0505; --down-tint:#fdecec;
+  --warn:#a15c00; --warn-tint:#fff4dc;
+  --up:#12733a; --up-tint:#e7f6ec;
+  --radius:14px; --pad:16px;
+  /* Inter first like the original; the CSP allows no webfont host, so
+     devices without Inter installed fall through to system-ui. */
+  font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink)}
+body{font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit}
+h1{font-size:18px;line-height:1.2;margin:0;font-weight:700;color:var(--brand);letter-spacing:-.01em}
+h2{font-size:16px;line-height:1.3;margin:0;font-weight:700;color:var(--brand)}
+h3{font-size:14px;line-height:1.35;margin:0;font-weight:650;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+p{margin:0}
+.note{font-size:12.5px;color:var(--muted)}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+
+/* Landing / sign-in / App Lock: warm white page, big navy h1 above a
+   white card, muted lede. Same shape as the original dashboard gate. */
+.gate{min-height:100dvh;display:flex;align-items:center;padding:20px;background:var(--bg)}
+.gate-card{width:100%;max-width:420px;margin:0 auto;text-align:left}
+.brand-head{padding:0}
+.gate .brand-head h1{font-size:30px;line-height:1.15;font-weight:750;letter-spacing:-.02em;color:var(--brand)}
+.gate-body{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-top:16px}
+.gate-body h2{font-size:18px;color:var(--brand);margin-bottom:6px}
+.gate-body .muted{font-size:14px}
+.gate-card .stack{margin-top:16px}
+.brand-card .brand-head h2{font-size:18px;color:var(--brand)}
+.brand-card-body{margin-top:8px}
+code{background:var(--brand-tint);color:var(--brand);border-radius:6px;padding:1px 5px;font-size:12.5px}
+
+/* App frame: white sticky header, white bottom tabbar */
+.app{max-width:560px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:5;background:var(--surface);color:var(--ink);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:calc(14px + env(safe-area-inset-top)) var(--pad) 12px;text-align:left}
+.topbar h1{color:var(--brand);font-size:18px;font-weight:700}
+.topbar .note{color:var(--muted);font-size:12.5px;margin-top:2px}
+.topbar-actions{display:flex;gap:6px;flex:none}
+.topbar-actions .btn{padding:7px 13px;min-height:38px}
+.main{flex:1;padding:14px var(--pad) 104px;text-align:left}
+.bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100%);z-index:6;
+  display:flex;gap:5px;background:var(--surface);border-top:1px solid var(--line);
+  padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+/* Tabs are pills like the original. Flex with auto basis lets Overview
+   and Explore take the width their labels need instead of forcing six
+   equal columns that would wrap the long words. */
+.nav-btn{appearance:none;flex:1 1 auto;border:1px solid var(--line);background:var(--surface);
+  color:var(--brand);font-size:11.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;
+  padding:8px 6px;border-radius:999px;cursor:pointer;min-height:40px}
+.nav-btn:hover{background:var(--brand-tint)}
+.nav-btn.is-active{background:var(--brand);border-color:var(--brand);color:#ffffff;font-weight:600}
+
+/* Layout primitives: one left anchor, proximity groups */
+.stack{display:flex;flex-direction:column;gap:10px}
+.group{display:flex;flex-direction:column;gap:6px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 10px}
+.section-head:first-child{margin-top:6px}
+.section-head h2{font-size:16px;color:var(--brand)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;text-align:left}
+.card + .card{margin-top:10px}
+.row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius);padding:16px;text-align:left;color:var(--muted)}
+.hero-num{font-size:24px;color:var(--brand);font-weight:750;letter-spacing:-.02em;line-height:1.1}
+/* Chips: navy on tint by default, status tints for real statuses only */
+.badge{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--brand-tint);color:var(--brand);white-space:nowrap}
+.badge.up{background:var(--up-tint);color:var(--up)} .badge.down{background:var(--down-tint);color:var(--down)}
+.badge.warn{background:var(--warn-tint);color:var(--warn)} .badge.brand{background:var(--brand-tint);color:var(--brand)}
+.price{font-size:14px;font-weight:700}
+.was{color:var(--muted);text-decoration:line-through}
+.up{color:var(--up)} .down{color:var(--down)} .warn{color:var(--warn)}
+a{color:var(--brand);text-decoration:none;font-weight:600}
+.spark{display:block;width:100%;height:44px;margin-top:8px}
+
+/* Buttons: pills. Primary navy, everything else white with navy text. */
+.btn{display:inline-flex;align-items:center;justify-content:center;appearance:none;
+  border:1px solid var(--line);background:var(--surface);color:var(--brand);
+  font-size:13.5px;font-weight:600;border-radius:999px;padding:9px 16px;min-height:40px;cursor:pointer}
+.btn:hover{background:var(--brand-tint)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.btn-primary{background:var(--brand);border-color:var(--brand);color:#ffffff;padding:9px 18px}
+.btn-primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.btn-ghost{background:var(--surface);border-color:var(--line);color:var(--brand)}
+.btn-danger{color:var(--down)}
+.btn-danger:hover{background:var(--down-tint)}
+.btn-block{width:100%}
+
+/* Forms. Inputs stay 16px so iOS doesn't zoom the page on focus. */
+label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:var(--muted);text-align:left}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);
+  font-size:16px;padding:10px 12px;min-height:42px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+textarea{min-height:72px;resize:vertical}
+.form-grid{display:flex;flex-direction:column;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* Bottom sheet dialog */
+.sheet{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0;width:min(560px,100%);max-height:92dvh;border-radius:var(--radius) var(--radius) 0 0;margin:auto auto 0}
+.sheet::backdrop{background:rgba(28,29,43,.45)}
+.sheet-inner{padding:18px var(--pad) calc(18px + env(safe-area-inset-bottom));text-align:left;overflow:auto;max-height:92dvh}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.sheet-head h2{font-size:18px}
+
+.mt6{margin-top:6px}.mt6-10{margin:6px 0 10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(16px);bottom:calc(84px + env(safe-area-inset-bottom));
+  background:var(--brand);color:#ffffff;font-size:13px;font-weight:600;border-radius:999px;padding:10px 16px;opacity:0;pointer-events:none;transition:.2s;z-index:20;max-width:92vw;text-align:left}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:380px){
+  .two{grid-template-columns:1fr}
+  .bottom-nav{gap:4px;padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+  .nav-btn{font-size:11px;padding:8px 4px}
+  .row-actions .btn{flex:1 1 auto}
+  .topbar-actions .btn{padding:7px 10px;font-size:12.5px}
+  .gate .brand-head h1{font-size:27px}
+}
+
+/* App Lock */
+.pin-input{font-size:16px;letter-spacing:.35em;text-align:left}
+
+/* Trip additions: countdown tile, shortcuts, flight legs, copy rows */
+.trip-hero{background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:16px}
+.trip-hero .note{font-size:12.5px;color:var(--muted)}
+.countdown{font-size:24px;color:var(--brand);font-weight:750;letter-spacing:-.02em;line-height:1.15;margin:4px 0 3px}
+.shortcut-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.shortcut{appearance:none;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:var(--radius);padding:14px;cursor:pointer;min-height:60px}
+.shortcut:hover{border-color:var(--brand)}
+.shortcut b{display:block;font-size:14px;font-weight:650;color:var(--brand)}
+.shortcut span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.kv{display:flex;flex-direction:column;gap:6px}
+.kv p{font-size:14px}
+.kv b{font-weight:700}
+.code-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:var(--bg);border:1px solid var(--line-soft);border-radius:10px;padding:8px 8px 8px 12px;margin-top:8px}
+.code-row .code{font-size:16px;font-weight:750;color:var(--brand);letter-spacing:.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.leg{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:12px}
+.leg:first-of-type{border-top:0;padding-top:0;margin-top:0}
+/* At 14px a leg no longer fits one line on a phone, so let the flight
+   chip wrap under the route instead of squeezing the text. */
+.seg{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:8px}
+.seg .time{font-size:15px;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.seg .route{font-size:14px;flex:1 1 190px;min-width:0}
+.seg .arrow{color:var(--muted)}
+.check-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.check-list li{font-size:14px;padding-left:20px;position:relative}
+.check-list li::before{content:"";position:absolute;left:0;top:4px;width:10px;height:10px;border:1.5px solid var(--brand);border-radius:3px}
+.plain-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.plain-list li{font-size:14px}
+.day-items{display:flex;flex-direction:column;gap:8px}
+.day-items p{font-size:14px}
+.day-items .t{font-weight:700;font-variant-numeric:tabular-nums}
+textarea.import-box{min-height:140px;font-size:16px}
+.data-status{margin:12px var(--pad) 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--warn-tint);color:var(--warn);font-size:12.5px;font-weight:600;text-align:left}
+
+/* Planning states: a mostly-empty dashboard should read as a checklist,
+   not as missing data. Waiting items stay neutral; warn tint is reserved
+   for the one next step, never for blame. */
+.milestone{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:12px}
+.milestone:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.milestone .when{font-size:11.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--brand)}
+.milestone.is-done h3{color:var(--muted);text-decoration:line-through}
+.field-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.field-list li{font-size:12.5px;color:var(--muted);padding-left:16px;position:relative}
+.field-list li::before{content:"";position:absolute;left:0;top:7px;width:6px;height:1.5px;background:var(--line)}
+.check-list li.is-done{color:var(--muted);text-decoration:line-through}
+.check-list li.is-done::before{background:var(--brand);border-color:var(--brand)}
+.missing-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-top:1px solid var(--line-soft);padding-top:12px;margin-top:12px}
+.missing-row:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.missing-row .btn{flex:none;padding:7px 13px;min-height:38px}
+.next-step{background:var(--warn-tint);border-color:var(--line)}
+.next-step h3{color:var(--ink)}
+
+.swatches{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}
+.swatch{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}
+.swatch-chip{width:18px;height:18px;border-radius:6px;border:1px solid var(--line);flex:none}
+
+/* Housing: chips, median bars with the $1,100 target tick, distribution */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stat-row{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:12px}
+.stat-row:first-child{border-top:0;padding-top:0;margin-top:0}
+.stat-row .hero-num{font-size:20px}
+.bar{position:relative;height:8px;background:var(--brand-tint);border-radius:999px;margin-top:8px;flex:1}
+.bar span{display:block;height:100%;background:var(--brand);border-radius:999px}
+.bar i{position:absolute;top:-3px;width:2px;height:14px;background:var(--warn)}
+.dist-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.dist-row .note{width:44px;flex:none}.dist-row b{width:20px;text-align:right}
+.dist-row .bar{margin-top:0}
+.draft{white-space:pre-wrap;font:inherit;font-size:13.5px;background:var(--bg);border:1px solid var(--line-soft);border-radius:10px;padding:12px;margin:10px 0 0}
+.status-pick{flex:1 1 150px}
