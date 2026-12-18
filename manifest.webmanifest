@@ -1,0 +1,38 @@
+{
+  "background_color": "#f8f7f5",
+  "description": "Housing search: listings, median pricing, messages, progress.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "lang": "en",
+  "name": "Daytona Housing",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Daytona",
+  "start_url": "./index.html",
+  "theme_color": "#212483"
+}
