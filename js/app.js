@@ -17,6 +17,7 @@ function toast(msg) {
 
 const state = { user: null, data: null, cacheSyncedAt: "", statuses: {}, filters: {} };
 let db = null, fs = null;
+let authRef = null, authModRef = null; // for the in-app "set password" sheet
 let countdownTimer = null;
 /* App Lock session state. `unlocked` starts false on every open/reload and
    only flips when this account has no lock on this device, or when Face ID
@@ -128,32 +129,46 @@ function showSignIn(handlers, error = "", busy = false, notice = "", emailOverri
   const onGoogle = typeof handlers === "function" ? handlers : handlers?.google;
   const onEmailLink = typeof handlers === "function" ? null : handlers?.emailLink;
   const onPasteLink = typeof handlers === "function" ? null : handlers?.pasteLink;
+  const onPassword = typeof handlers === "function" ? null : handlers?.password;
+  const onReset = typeof handlers === "function" ? null : handlers?.resetPassword;
   const savedEmail = cleanEmail(emailOverride || localStorage.getItem(EMAIL_LINK_KEY) || "");
   showGate(`
     ${brandHead()}
     <div class="gate-body">
     <p class="muted">Sign in to see the housing search. Only the allowed emails can view it.</p>
     <div class="stack">
-      <button id="signInBtn" class="btn btn-primary btn-block" type="button" ${busy ? "disabled" : ""}>${busy ? "Signing in..." : "Sign in with Google"}</button>
-      ${onEmailLink ? `<form id="emailLinkForm" class="form-grid">
-        <label>Email for sign-in link<input id="emailLinkInput" type="email" inputmode="email" autocomplete="email" maxlength="160" value="${esc(savedEmail)}" placeholder="you@example.com" required></label>
-        <button class="btn btn-block" type="submit" ${busy ? "disabled" : ""}>Send sign-in link</button>
-        <p class="note">No password. We email you a one-time sign-in link.</p>
-      </form>` : ""}
+      ${notice ? `<p class="note">${esc(notice)}</p>` : ""}
+      ${error ? `<p class="note down">${esc(error)}</p>` : ""}
+      <button id="signInBtn" class="btn btn-primary btn-block" type="button" ${busy ? "disabled" : ""}>${busy ? "Working..." : "Sign in with Google"}</button>
+      ${onPassword ? `<div class="form-grid">
+        <label>Email<input id="emailLinkInput" type="email" inputmode="email" autocomplete="email" maxlength="160" value="${esc(savedEmail)}" placeholder="you@example.com"></label>
+        <form id="passwordForm" class="form-grid">
+          <label>Password<input id="passwordInput" type="password" autocomplete="current-password" maxlength="256" placeholder="Your dashboard password"></label>
+          <button class="btn btn-block" type="submit" ${busy ? "disabled" : ""}>Sign in with password</button>
+        </form>
+        <button id="resetPasswordBtn" class="btn btn-ghost btn-block" type="button" ${busy ? "disabled" : ""}>Set or reset password by email</button>
+        <p class="note">First time here? Tap "Set or reset password by email" and Firebase emails you a link where you choose your own password. That email has its own generous daily limit, unlike the 5-a-day sign-in links. The same password will work across the dashboards once each one gets this form.</p>
+      </div>` : ""}
+      ${onEmailLink ? `<div class="form-grid">
+        <button id="emailLinkBtn" class="btn btn-block" type="button" ${busy ? "disabled" : ""}>Send sign-in link</button>
+        <p class="note">Passwordless one-time link. Firebase only sends 5 of these a day for all four dashboards together, so password or Google is the reliable way in.</p>
+      </div>` : ""}
       ${onPasteLink ? `<form id="pasteLinkForm" class="form-grid">
         <label>Paste sign-in link<input id="pasteLinkInput" type="text" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="4096" placeholder="Paste the full link from your email" required></label>
         <button class="btn btn-block" type="submit" ${busy ? "disabled" : ""}>Complete sign-in</button>
         <p class="note">In the Home Screen app, request a sign-in link, copy it from your email, paste it here.</p>
       </form>` : ""}
-      ${notice ? `<p class="note">${esc(notice)}</p>` : ""}
-      ${error ? `<p class="note down">${esc(error)}</p>` : ""}
     </div>
     </div>`);
   $("#signInBtn").addEventListener("click", onGoogle);
-  $("#emailLinkForm")?.addEventListener("submit", (e) => {
+  $("#passwordForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    onEmailLink(cleanEmail($("#emailLinkInput").value));
+    // The password goes straight to Firebase Auth over HTTPS. It is never
+    // stored, logged, or rendered back into the page.
+    onPassword(cleanEmail($("#emailLinkInput").value), $("#passwordInput").value);
   });
+  $("#resetPasswordBtn")?.addEventListener("click", () => onReset(cleanEmail($("#emailLinkInput").value)));
+  $("#emailLinkBtn")?.addEventListener("click", () => onEmailLink(cleanEmail($("#emailLinkInput")?.value || "")));
   $("#pasteLinkForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     // The pasted link is passed straight to the auth handler. It is never
@@ -213,10 +228,6 @@ const pastedLinkErrorText = (err) => {
   }
   return authErrorText(err);
 };
-const isMobileDevice = () =>
-  /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-  (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent)) ||
-  window.matchMedia?.("(display-mode: standalone)").matches;
 function showDenied(email, onSignOut) {
   showGate(`
     ${brandHead()}
@@ -413,6 +424,13 @@ function openAppLockSettings() {
         ${cfg?.pin ? `<button class="btn btn-danger" type="button" data-lock="remove-pin">Remove PIN</button>` : ""}
       </div>
     </article>
+    <div class="section-head"><h2>Sign-in password</h2></div>
+    <article class="card">
+      <p class="note">Set a password here while you're signed in, and you won't need the emailed sign-in links again. Firebase only sends 5 of those a day for all four dashboards together. Your password is yours: this app never sees it stored anywhere, and Firebase keeps only a salted hash.</p>
+      <div class="row-actions">
+        <button class="btn" type="button" data-lock="password">Set or change password</button>
+      </div>
+    </article>
     ${on ? `<div class="row-actions">
       <button class="btn" type="button" data-lock="now">Lock now</button>
       <button class="btn btn-danger" type="button" data-lock="off">Turn off App Lock</button>
@@ -469,8 +487,41 @@ async function confirmUnlock(actionLabel) {
     });
   });
 }
+function passwordSheet() {
+  const dlg = openSheet("Sign-in password", `
+    <form id="passwordSheetForm" class="form-grid">
+      <p class="note">Signed in as ${esc(state.user.email || "")}. Choose at least 10 characters. A password manager entry for this site works well.</p>
+      <label>New password<input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label>
+      <label>Confirm new password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label>
+      <p class="note down" id="passwordSheetError" hidden></p>
+      <button class="btn btn-primary btn-block" type="submit">Save password</button>
+    </form>`);
+  $("#passwordSheetForm", dlg).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const err = (m) => { const el = $("#passwordSheetError", dlg); el.textContent = m; el.hidden = false; };
+    const pw = String(fd.get("newPassword") || "");
+    if (pw.length < 10) { err("Use at least 10 characters."); return; }
+    if (pw !== String(fd.get("confirmPassword") || "")) { err("Passwords do not match."); return; }
+    if (!authRef?.currentUser || !authModRef) { err("Sign-in isn't ready yet. Reopen the app and try again."); return; }
+    try {
+      // updatePassword only works on the already signed-in, allowed
+      // account. There's no sign-up anywhere in this app.
+      await authModRef.updatePassword(authRef.currentUser, pw);
+      toast("Password saved. You can sign in with it next time.");
+      openAppLockSettings();
+    } catch (e2) {
+      const code = String(e2?.code || "");
+      err(/requires-recent-login/.test(code)
+        ? "Firebase wants a fresh sign-in first, because this session is older than a few minutes. Sign out, use \"Set or reset password by email\" on the sign-in screen instead, and that emailed link lets you choose the password directly."
+        : /weak-password/.test(code) ? "Firebase thinks that password is too weak. Make it longer."
+        : authErrorText(e2));
+    }
+  });
+}
 async function handleLockAction(action) {
   if (!state.user || !unlocked) return;
+  if (action === "password") { passwordSheet(); return; }
   if (action === "now") { relock(); return; }
   if (action === "faceid") {
     if (lockEnabled() && !(await confirmUnlock("Confirm to change Face ID"))) { openAppLockSettings(); return; }
@@ -592,6 +643,7 @@ async function boot() {
   fs = fsMod;
   const app = initializeApp(firebaseConfig);
   const auth = authMod.getAuth(app);
+  authRef = auth; authModRef = authMod;
   // Default persistence is local: Duy signs in once and stays signed in.
   db = fsMod.getFirestore(app);
   const provider = new authMod.GoogleAuthProvider();
@@ -619,7 +671,45 @@ async function boot() {
     google: () => startSignIn(),
     emailLink: (email) => startEmailLink(email),
     pasteLink: (email, link) => completePastedSignInLink(email, link),
+    password: (email, pw) => startPassword(email, pw),
+    resetPassword: (email) => startPasswordReset(email),
   };
+  const allowedEmail = (email) => ownerEmails.map((x) => x.toLowerCase()).includes(email);
+  async function startPassword(email, pw) {
+    if (!EMAIL_RE.test(email)) { showSignIn(signInHandlers, "Enter your email first.", false, "", email); return; }
+    // No sign-up, and no password attempts for anyone off the list.
+    if (!allowedEmail(email)) { showSignIn(signInHandlers, "That email isn't on this dashboard's list.", false, "", email); return; }
+    if (!pw) { showSignIn(signInHandlers, "Enter your password, or tap \"Set or reset password by email\" if you haven't chosen one yet.", false, "", email); return; }
+    showSignIn(signInHandlers, "", true, "", email);
+    try {
+      await authMod.signInWithEmailAndPassword(auth, email, pw);
+      // onAuthStateChanged takes over: allowed-email gate, App Lock, data.
+    } catch (err) {
+      const code = String(err?.code || "");
+      const text = /invalid-credential|wrong-password|user-not-found/.test(code)
+        ? "That email and password didn't match. If you haven't set a password yet, tap \"Set or reset password by email\" and Firebase will email you a link where you choose one."
+        : /too-many-requests/.test(code)
+        ? "Too many tries in a row, so Firebase is pausing password sign-in for a bit. Wait a few minutes, or use Google."
+        : authErrorText(err);
+      showSignIn(signInHandlers, text, false, "", email);
+    }
+  }
+  async function startPasswordReset(email) {
+    if (!EMAIL_RE.test(email)) { showSignIn(signInHandlers, "Enter your email first, then tap this again.", false, "", email); return; }
+    if (!allowedEmail(email)) { showSignIn(signInHandlers, "That email isn't on this dashboard's list.", false, "", email); return; }
+    showSignIn(signInHandlers, "", true, "", email);
+    try {
+      // Password-reset emails have their own quota (150/day on Spark),
+      // separate from the 5/day sign-in links that ran out on 17/12/2026.
+      await authMod.sendPasswordResetEmail(auth, email, {
+        url: "https://certifiedinsomnia.github.io/daytona-dashboard/",
+        handleCodeInApp: false,
+      });
+      showSignIn(signInHandlers, "", false, `Password email sent to ${email}. Open it, choose your password on Firebase's page, then come back here and sign in with the password. Check Spam if it doesn't show up in a minute or two.`, email);
+    } catch (err) {
+      showSignIn(signInHandlers, authErrorText(err), false, "", email);
+    }
+  }
   async function completePastedSignInLink(emailInput, rawLink) {
     const email = cleanEmail(emailInput || localStorage.getItem(EMAIL_LINK_KEY) || "");
     if (!EMAIL_RE.test(email)) {
@@ -670,18 +760,27 @@ async function boot() {
   async function startSignIn() {
     showSignIn(signInHandlers, "", true);
     try {
-      // iOS Safari/Chrome and installed PWAs block or break the auth popup,
-      // so mobile goes straight to redirect. Desktop keeps popup, with
-      // redirect as fallback. Same pattern as Personal Dashboard.
-      if (isMobileDevice()) { await authMod.signInWithRedirect(auth, provider); return; }
+      // Popup on every device, diagnosed 17/12/2026. The old mobile
+      // redirect flow can't work here: this app runs on
+      // certifiedinsomnia.github.io while authDomain is
+      // duy-personal-dashboard.firebaseapp.com, and modern browsers
+      // partition third-party storage, so the sign-in helper loses the
+      // state it saved and Firebase surfaces auth/internal-error. The
+      // backend itself checked out clean that night (authorized domains,
+      // Google provider, OAuth redirect URI, API-key referrers), and
+      // Firebase's own fix list for non-Firebase hosting starts with
+      // using a popup. The popup must open straight from the tap.
       await authMod.signInWithPopup(auth, provider);
     } catch (err) {
       const code = String(err?.code || "");
-      if (/popup|operation-not-supported|web-storage-unsupported|internal-error/.test(code)) {
-        try { await authMod.signInWithRedirect(auth, provider); return; }
-        catch (err2) { showSignIn(signInHandlers, authErrorText(err2)); return; }
-      }
-      showSignIn(signInHandlers, authErrorText(err));
+      const text = /popup-blocked/.test(code)
+        ? "The browser blocked the Google popup. Allow popups for this site, or sign in with your password below."
+        : /popup-closed|cancelled-popup/.test(code)
+        ? "The Google window closed before sign-in finished. Try again, or use your password below."
+        : /account-exists-with-different-credential/.test(code)
+        ? "This email already has a password-style account here. Sign in with your password below instead."
+        : authErrorText(err) + " Your password below doesn't depend on Google at all.";
+      showSignIn(signInHandlers, text);
     }
   }
 
