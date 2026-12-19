@@ -17,7 +17,8 @@ export const STAGES = ["New", "Shortlisted", "Messaged", "Replied", "Video call"
 export const STATUSES = STAGES;
 export const STEPS = [
   ["address", "Address or cross streets confirmed"],
-  ["term", "Feb 14-16 to mid-May term confirmed"],
+  ["flood", "Flood question answered (November 2026, where the lot ponded, floor)"],
+  ["term", "Preferred Feb 14-16 through May 8 term confirmed, or agreed fallback"],
   ["cost", "All-in monthly cost confirmed in writing"],
   ["messageSent", "Message sent"],
   ["reply", "Reply received"],
@@ -33,8 +34,10 @@ export function median(xs) {
   const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
-const stat = (xs) => xs.length ? { n: xs.length, med: median(xs.map((x) => x.price)),
-  lo: Math.min(...xs.map((x) => x.price)), hi: Math.max(...xs.map((x) => x.price)) } : null;
+// Unpriced leads stay out of every median: a missing price isn't a zero.
+const stat = (all) => { const xs = all.filter((x) => x.price != null);
+  return xs.length ? { n: xs.length, med: median(xs.map((x) => x.price)),
+  lo: Math.min(...xs.map((x) => x.price)), hi: Math.max(...xs.map((x) => x.price)) } : null; };
 const groupBy = (xs, k) => [...new Set(xs.map((x) => x[k]))].filter(Boolean)
   .map((v) => [v, stat(xs.filter((x) => x[k] === v))]).filter(([, s]) => s).sort((a, b) => a[1].med - b[1].med);
 export const progressOf = (l, ui) => ui.statuses?.[l.id] || {};
@@ -48,25 +51,138 @@ const byPriority = (a, b) => (a.priority || 4) - (b.priority || 4) || (a.price |
 // because their own words already carry the unit.
 export const withUnits = (v) => {
   const text = String(v ?? "").replace(/(\d\.\d\d) \((\d+)\)/g, "$1 stars ($2 reviews)");
-  return text.replace(/\$\d{1,3}(?:,\d{3})*(?:-\$?\d{1,3}(?:,\d{3})*)?(?:\/\$\d{1,3}(?:,\d{3})*)?/g,
+  return text.replace(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?(?:-\$?\d{1,3}(?:,\d{3})*(?:\.\d{2})?)?(?:\/\$\d{1,3}(?:,\d{3})*)?/g,
     (m, offset) => {
       const after = text.slice(offset + m.length, offset + m.length + 30);
-      if (/^\/(month|week)/.test(after)) return m;
+      if (/^\/(month|week|night)/.test(after)) return m;
       // Deposits, stay totals, weekly and biweekly prices already carry
       // their unit in the words right after the amount.
-      if (/^[^.,;)]{0,24}\b(deposit|stay|biweekly|cleaning|application|reservation|service calls)\b/i.test(after)) return m;
+      if (/^[^.,;)]{0,24}\b(deposit|stay|total|biweekly|cleaning|application|reservation|service calls)\b/i.test(after)) return m;
       if (/^ in Dec\b/.test(after)) return m; // "Normal weekly ~$551 in Dec"
       return m + "/month";
     });
 };
 const tx = (v) => esc(withUnits(v));
+/* ---- 90-day fallback cost ------------------------------------------------
+   Duy clarified 18/12/2026 (9:48pm PT) that a 90-day minimum is an
+   acceptable fallback: the extra nights become an unhurried move-out,
+   and a 3-5 day buffer is normal anyway. Preferred stays Feb 14-16
+   through May 8, which is 81-84 nights if she leaves May 8-9, so a
+   90-night minimum adds roughly 6-9 nights. Only listings the data
+   marks minimumNights: 90 get this estimate. A lease running "through
+   May" doesn't, because rent to May 31 would be far more than a week.
+   Prorated as rent in $/month divided by 30 nights; hosts may count a
+   3-month term by the calendar instead, which shaves about a night. */
+export function ninetyDayEstimate(l) {
+  if (l.termFit !== "ninety" || l.minimumNights !== 90) return null;
+  const rent = l.allIn ?? l.price;
+  if (!rent) return null;
+  const perNight = rent / 30;
+  return { rent, perNight, lowNights: 6, highNights: 9,
+    low: Math.round(perNight * 6), high: Math.round(perNight * 9),
+    label: l.minimumLabel || "90-day" };
+}
+const ninetyCardLine = (l) => { const e = ninetyDayEstimate(l); return e
+  ? `<p class="term-estimate num"><b>${esc(e.label)} minimum, acceptable fallback:</b> extra ${e.lowNights}-${e.highNights} nights est. ${money(e.low)}-${money(e.high)} total, as move-out buffer</p>` : ""; };
+
+/* ---- "Worth living" score, out of 10 ------------------------------------
+   One rubric for every listing, computed here from the structured fields
+   the backend writes (areaTier, driveMin, bath, price, termFit, stale,
+   amen, reviews, scoreFlags). Area carries the most weight on purpose:
+   Duy's whole point is that the cheapest room in a ruled-out corridor
+   isn't a good room, so ruled-out areas are capped at 4.0 no matter how
+   cheap or close they are. Nothing here is hand-tuned per listing except
+   the named red-flag deductions in the data, which the sheet shows. */
+const AREA_POINTS = {
+  "top": [3.0, "32124 or mainland Ormond, Duy's top area"],
+  "gated": [2.8, "Guard-gated community: guard houses, barcode entry, roving patrol"],
+  "portorange": [2.6, "Port Orange, lowest violent crime locally"],
+  "nsb": [2.5, "Mainland New Smyrna, quiet but a backup"],
+  "conditional-ok": [2.1, "32117 corridor, but a known gated complex that passes Duy's bar"],
+  "conditional": [1.6, "32117 corridor, conditional until the address and parking check out"],
+  "other-known": [1.4, "Known area outside Duy's priorities"],
+  "other-unknown": [1.0, "Area unconfirmed, so it can't earn area points yet"],
+  "ruledout": [0.2, "Ruled out for area, flood, scam or timing"],
+};
+const band = (v, rows) => rows.find(([lim]) => v <= lim)[1];
+export function scoreOf(l) {
+  const parts = [];
+  const add = (label, pts, max, why) => parts.push({ label, pts: Math.round(pts * 100) / 100, max, why });
+  const [areaPts, areaWhy] = AREA_POINTS[l.areaTier] || AREA_POINTS["other-unknown"];
+  add("Area safety and priority", areaPts, 3.0, areaWhy);
+  add("Drive to the VA clinic", l.driveMin == null ? 0.3
+    : band(l.driveMin, [[6,1.5],[10,1.35],[14,1.2],[18,1.0],[22,0.8],[27,0.6],[999,0.4]]), 1.5,
+    l.driveMin == null ? "No location in the post, so no honest drive" : `${l.driveMin} min est.${l.driveMi ? `, about ${l.driveMi} mi` : ""}, door to door on a weekday morning`);
+  add("Private bathroom", l.bath === "Private" ? 1.2 : l.bath === "Shared" ? 0.3 : 0.6, 1.2,
+    l.bath === "Private" ? "Her own bathroom" : l.bath === "Shared" ? "Shared bathroom, which Duy strongly wanted to avoid" : "Bathroom not stated");
+  const price = l.allIn ?? l.price;
+  add("Price vs the monthly target", price == null ? 0.5
+    : band(price, [[850,1.3],[950,1.2],[1100,1.05],[1200,0.85],[1300,0.65],[1450,0.45],[1600,0.3],[99999,0.1]]), 1.3,
+    price == null ? "No price in the post yet" : `${perMonth(price)}${l.allIn ? " all in" : ""}, ${price <= 1100 ? money(1100-price)+"/month under target" : money(price-1100)+"/month over target"}`);
+  // ninety sits just under exact (1.15 of 1.3), not down with the poor
+  // fits: Duy would take 90 days happily and use the extra nights to move
+  // out without rushing. The only real cost is the prorated rent below.
+  // "through-may" stays at 0.9 because that lease may run to May 31.
+  const termPts = { exact: 1.3, ninety: 1.15, flexible: 1.0, "through-may": 0.9, late: 0.6, unknown: 0.5, long: 0.2 }[l.termFit] ?? 0.5;
+  const est = ninetyDayEstimate(l);
+  add("Term fit, Feb 14-16 through May 8", Math.max(0, termPts - (l.stale ? 0.3 : 0)), 1.3,
+    ({ exact: "Stated term covers Feb 14-16 through May 8 outright",
+       flexible: "Short minimum stated, so the preferred dates should fit if they're open",
+       ninety: "90-day or 3-month minimum against 81-84 nights. That's an acceptable fallback, since the extra nights become an unhurried move-out and a 3-5 day buffer is normal anyway"
+         + (est ? `. Extra ${est.lowNights}-${est.highNights} nights est. ${money(est.low)}-${money(est.high)} total at ${perMonth(est.rent)} prorated` : ""),
+       "through-may": "Lease runs through May 2027, so it covers the May 8 last clinic day, but rent may run well past move-out",
+       late: "Opens a few days after the move-in window",
+       unknown: "Term not stated, so February is a guess",
+       long: "6 months or more as listed" }[l.termFit] || "Term unclear")
+    + (l.stale ? ". Stale calendar, so availability needs a direct answer" : ""));
+  const amen = l.amen || {};
+  const amenPts = ["laundry","wifi","parking"].reduce((n,k) => n + (amen[k] ? 0.3 : amen[k] === false ? 0 : 0.1), 0);
+  add("Laundry, wifi, parking", amenPts, 0.9,
+    ["laundry","wifi","parking"].map((k) => `${k} ${amen[k] ? "yes" : amen[k] === false ? "no" : "unstated"}`).join(", "));
+  add("Reviews", l.reviews == null ? 0.25 : l.reviews >= 3 ? 0.8 : l.reviews >= 1 ? 0.55 : 0.15, 0.8,
+    l.reviews == null ? "No review system on this source" : l.reviews ? `${l.reviews} review${l.reviews===1?"":"s"} on the listing` : "No reviews yet");
+  const flags = l.scoreFlags || [];
+  if (flags.length) add("Red flags", -flags.reduce((n,f) => n + f[1], 0), 0,
+    flags.map((f) => `${f[0]} (-${f[1].toFixed(1)})`).join("; "));
+  let total = parts.reduce((n,x) => n + x.pts, 0);
+  const capped = l.areaTier === "ruledout" && total > 4.0;
+  if (capped) { parts.push({ label: "Ruled-out cap", pts: Math.round((4.0-total)*100)/100, max: 0,
+    why: "Ruled-out places cap at 4.0/10 however cheap or close they are" }); total = 4.0; }
+  const missing = [!l.addressKnown && "address", (l.termFit === "unknown" || l.stale) && "term or February dates",
+    l.bath === "Unknown" && "bathroom", l.price == null && "price"].filter(Boolean);
+  return { total: Math.max(0, Math.min(10, Math.round(total * 10) / 10)), parts,
+    provisional: missing.length > 0, missing };
+}
+export const driveLabel = (l) => l.driveMin == null ? "drive unknown"
+  : `${l.driveMin} min est.${l.driveMi ? ` · ${l.driveMi} mi` : ""}`;
+const star = (l) => { const sc = scoreOf(l);
+  return `<span class="score num"><span class="star" aria-hidden="true">★</span> ${sc.provisional ? "~" : ""}${sc.total.toFixed(1)}/10</span>${sc.provisional ? ` <span class="badge warn">provisional</span>` : ""}`; };
+const byDrive = (a, b) => (a.driveMin ?? 999) - (b.driveMin ?? 999) || scoreOf(b).total - scoreOf(a).total;
+const byScore = (a, b) => scoreOf(b).total - scoreOf(a).total || byDrive(a, b);
+
+/* Follow-up requests. The app records the request in the progress
+   document; it cannot wake Muse, so a scheduled check reads that
+   document and does the work. Open request: progress.followUp. When the
+   backend finishes it clears followUp and appends to followUpLog with a
+   result and a date, which is what the sheet shows afterwards. */
+export const FOLLOW_UP_REASONS = ["Check availability", "Verify area and address",
+  "Draft or refresh the message", "Chase a reply", "Other"];
+const whenFull = (iso) => iso ? new Date(iso).toLocaleString("en-US",
+  { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+const openFollowUp = (l, ui) => progressOf(l, ui).followUp || null;
+function followUpBanner(l, ui) {
+  const f = openFollowUp(l, ui);
+  if (!f) return "";
+  return `<p class="on-it"><b>Muse is on it:</b> ${esc(f.reason)}${f.note ? ` — ${esc(f.note)}` : ""} <span class="note">· asked ${esc(whenFull(f.requestedAt))}</span></p>`;
+}
+
 const feesLabel = (l) => /utilities|service calls|furnished|employment|background|proof/i.test(l.fees || "")
   ? "Extra costs and conditions" : "Deposit and one-time fees";
 export function openQuestion(l, ui) {
   const p = progressOf(l, ui), steps = p.steps || {};
   if (l.flags) return l.flags.split(/(?<=[.!])\s+/)[0].replace(/\.$/, "") + ".";
   if (!steps.address) return "Address or cross streets not confirmed yet.";
-  if (!steps.term) return "February 14-16 to mid-May term not confirmed yet.";
+  if (!steps.term) return "Preferred February 14-16 through May 8 term not confirmed yet.";
   if (!steps.cost) return "All-in monthly cost not confirmed in writing yet.";
   return "No open flag on this one.";
 }
@@ -89,12 +205,16 @@ function listingCard(l, ui, showStage = true) {
   const p = progressOf(l, ui), done = STEPS.filter(([k]) => p.steps?.[k]).length;
   return `<article class="card listing-card">
     <div class="row"><h3>${tx(l.title)}</h3><span class="price num">${l.price ? perMonth(l.price) : ""}</span></div>
-    <p class="note mt6">${[l.source, l.area, l.distance].filter(Boolean).map(esc).join(" · ")}</p>
+    <p class="note mt6">${[l.source, l.area].filter(Boolean).map(esc).join(" · ")}</p>
+    <p class="score-line">${star(l)} <span class="drive num">${esc(driveLabel(l))}</span> <span class="note">to the VA clinic</span></p>
     ${chips(l, ui, showStage)}
+    ${ninetyCardLine(l)}
+    ${followUpBanner(l, ui)}
     <p class="open-q"><b>Open question:</b> ${tx(openQuestion(l, ui))}</p>
     ${done ? `<p class="note mt6">${done} of ${STEPS.length} steps done</p>` : ""}
     <div class="row-actions">
-      <button class="btn btn-primary" type="button" data-open-listing="${esc(l.id)}">Work this listing</button>
+      <button class="btn btn-primary" type="button" data-open-listing="${esc(l.id)}">Open sheet</button>
+      ${ui.canWrite && !openFollowUp(l, ui) ? `<button class="btn" type="button" data-work-listing="${esc(l.id)}">Work on this</button>` : ""}
       ${l.url ? `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open listing</a>` : ""}
     </div></article>`;
 }
@@ -131,10 +251,11 @@ export function renderAll(data, ui = {}) {
     ["Message hosts", messaged > 0, messaged ? `${listingsWord(messaged)} messaged or further.` : `Nothing sent yet. ${(data.drafts || []).length} drafts sit inside their listing sheets, waiting for Duy's ok.`],
     ["Video calls", videos > 0, videos ? `${listingsWord(videos)} at video call or further.` : "No video call yet. No deposit before a live walkthrough."],
     ["Lease", leases > 0, booked ? "Booked. The lease step is done." : leases ? `${listingsWord(leases)} in lease review.` : "No lease under review yet. Full term in one lease, exact address and dates."],
-    ["Move-in Feb 14-16", false, "Inside Speedweeks, so Feb 14 or 15 will be calmer than race weekend. I-95 exit 265, stay off International Speedway Blvd."],
+    ["Move-in Feb 14-16, out May 8-9 or a few days later", false, "Inside Speedweeks, so Feb 14 or 15 will be calmer than race weekend. I-95 exit 265, stay off International Speedway Blvd. A 90-day term would just make move-out unhurried."],
   ];
   const currentPhase = phases.findIndex(([, done]) => !done);
   const actions = nextActions(data, ui, active);
+  const onIt = all.filter((l) => openFollowUp(l, ui));
   const under = main.filter((l) => l.price <= t.target).length;
 
   const home = `
@@ -146,6 +267,13 @@ export function renderAll(data, ui = {}) {
       <span class="phase-dot" aria-hidden="true"></span>
       <div><div class="row"><h3>${esc(label)}</h3><span class="badge ${done ? "up" : i === currentPhase ? "warn" : "brand"}">${done ? "Done" : i === currentPhase ? "Now" : "Later"}</span></div>
       <p class="note mt6">${esc(note)}</p></div></div>`).join("")}</article>
+    ${onIt.length ? `<div class="section-head"><h2>Muse is on it</h2></div>
+    <div class="stack">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<article class="card">
+      <p><b>${esc(f.reason)}.</b>${f.note ? ` ${esc(f.note)}` : ""}</p>
+      <p class="note mt6">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</p>
+      <p class="note mt6">Muse checks these requests on a schedule and reports in chat. The app can't wake Muse the second you tap, so expect hours, not minutes.</p>
+      <div class="row-actions"><button class="btn" type="button" data-open-listing="${esc(l.id)}">Open its sheet</button></div>
+    </article>`; }).join("")}</div>` : ""}
     <div class="section-head"><h2>Next actions</h2></div>
     ${actions.length ? `<div class="stack">${actions.map(({ l, text }) => `<article class="card">
       <p><b>${esc(text)}.</b></p>
@@ -162,6 +290,9 @@ export function renderAll(data, ui = {}) {
       <p class="note num">Rooms ${perMonth(rooms.med)} (${listingsWord(rooms.n)}) · whole units ${perMonth(whole.med)} (${listingsWord(whole.n)}) · ${under} of ${s.n} listings at or under target</p>
       <div class="row-actions"><button class="btn" type="button" data-goto="pricing">Median by area</button>
       <button class="btn" type="button" data-goto="pipeline">Open pipeline</button></div></article>
+    <div class="section-head"><h2>Checked, so you don't have to wonder</h2></div>
+    <article class="card">${(data.checkedNotes || []).map((x) => `<p class="mt6">${tx(x)}</p>`).join("")}
+      <p class="note mt6">The ★ score is one rubric for every listing: area safety 3.0, drive 1.5, price 1.3, term 1.3, bathroom 1.2, laundry/wifi/parking 0.9, reviews 0.8, minus named red flags like flood risk. Ruled-out places cap at 4.0/10. Open any sheet to see its points, and "~ provisional" means a key fact still isn't verified.</p></article>
     <div class="section-head"><h2>Before any deposit</h2></div>
     <article class="card"><ul class="check-list">${(data.safety || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article>
     <div class="section-head"><h2>Criteria and groups</h2></div>
@@ -170,10 +301,10 @@ export function renderAll(data, ui = {}) {
       ${(data.groups || []).map((g) => `<p class="mt6"><a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${esc(g.name)}</a> <span class="note">${esc(g.note)}</span></p>`).join("")}</article>`;
 
   const pipeline = `
-    <p class="note">Tap a listing to work it in one place: facts, steps, draft, notes and replies. ${ui.canWrite ? "" : "You can view everything; changes are Duy's."}</p>
+    <p class="note">Nearest to the VA clinic first inside each stage. Nearest isn't safest here, because the closest rooms sit on the corridor Duy made conditional, so the ★ score and the Listings sorts still matter. ${ui.canWrite ? "Work on this asks Muse to follow up." : "You can view everything; changes are Duy's."}</p>
     ${STAGES.map((stage) => {
       const pool = stage === "Ruled out" ? all : active;
-      const xs = inStage(stage, pool).sort(byPriority);
+      const xs = inStage(stage, pool).sort(byDrive);
       const body = xs.length ? `<div class="stack">${xs.map((l) => listingCard(l, ui, false)).join("")}</div>`
         : `<div class="empty">Nothing here yet.</div>`;
       const head = `<span>${esc(stage)}</span><span class="badge ${badgeClass(stage)}">${listingsWord(xs.length)}</span>`;
@@ -183,14 +314,16 @@ export function renderAll(data, ui = {}) {
     }).join("")}
     <div class="section-head"><h2>Comparison only</h2></div>
     <p class="note">Airbnb and extended-stay hotels, priced per month for the same window. They don't enter the pipeline or the median.</p>
-    <div class="stack mt6">${comp.map((l) => listingCard(l, ui)).join("")}</div>`;
+    <div class="stack mt6">${[...comp].sort(byDrive).map((l) => listingCard(l, ui)).join("")}</div>`;
 
   const f = ui.filters || {};
   const q = String(f.q || "").trim().toLowerCase();
   let shown = all.filter((l) => (!q || [l.title, l.area, l.source, l.areaGrade, l.notes, l.flags].filter(Boolean).join(" ").toLowerCase().includes(q))
     && (!f.source || l.source === f.source) && (!f.status || statusOf(l, ui) === f.status)
     && (!f.bath || l.bath === f.bath) && (!f.area || l.areaGrade === f.area));
-  shown = [...shown].sort((a, b) => f.sort === "low" ? a.price - b.price : f.sort === "high" ? b.price - a.price : byPriority(a, b));
+  shown = [...shown].sort((a, b) => f.sort === "low" ? (a.price ?? 99999) - (b.price ?? 99999)
+    : f.sort === "high" ? (b.price ?? -1) - (a.price ?? -1)
+    : f.sort === "score" ? byScore(a, b) : f.sort === "priority" ? byPriority(a, b) : byDrive(a, b));
   const opts = (vals, cur) => `<option value="">All</option>` + vals.map((v) => `<option${v === cur ? " selected" : ""}>${esc(v)}</option>`).join("");
   const listings = `
     <article class="card">
@@ -201,7 +334,9 @@ export function renderAll(data, ui = {}) {
       <label>Source<select data-filter="source">${opts([...new Set(all.map((l) => l.source))], f.source)}</select></label>
       <label>Bathroom<select data-filter="bath">${opts(["Private", "Shared", "Unknown"], f.bath)}</select></label></div>
       <label class="mt6">Sort<select data-filter="sort">
-        <option value="priority"${!f.sort || f.sort === "priority" ? " selected" : ""}>Duy's area priority, then rent</option>
+        <option value="drive"${!f.sort || f.sort === "drive" ? " selected" : ""}>Nearest to the VA clinic first</option>
+        <option value="score"${f.sort === "score" ? " selected" : ""}>Best ★ worth-living score first</option>
+        <option value="priority"${f.sort === "priority" ? " selected" : ""}>Duy's area priority, then rent</option>
         <option value="low"${f.sort === "low" ? " selected" : ""}>Rent in $/month, low first</option>
         <option value="high"${f.sort === "high" ? " selected" : ""}>Rent in $/month, high first</option></select></label>
       <p class="note mt6">${listingsWord(shown.length)} shown, backups and ruled-out included.</p></article>
@@ -240,7 +375,8 @@ export function renderListingSheet(data, ui, id) {
   const when = (iso) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
   return `
     <div class="row"><span class="price num hero-price">${l.price ? perMonth(l.price) : ""}</span><span class="badge ${badgeClass(stage)}">${esc(stage)}</span></div>
-    <p class="note mt6">${[l.source, l.area, l.distance].filter(Boolean).map(esc).join(" · ")}</p>
+    <p class="note mt6">${[l.source, l.area].filter(Boolean).map(esc).join(" · ")}</p>
+    <p class="score-line">${star(l)} <span class="drive num">${esc(driveLabel(l))}</span> <span class="note">to the VA clinic</span></p>
     ${chips(l, ui, false)}
     <div class="row-actions">
       ${l.url ? `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open listing</a>` : ""}
@@ -253,10 +389,36 @@ export function renderListingSheet(data, ui, id) {
       <div class="row-actions"><button class="btn btn-primary" type="button" data-mark-messaged>I sent it, mark Messaged</button>
       <button class="btn" type="button" data-copy-dismiss>Not yet</button></div>
     </div>` : ""}
+
+    <div class="section-head" id="followUpHead"><h2>Ask Muse to follow up</h2></div>
+    ${(() => { const f = openFollowUp(l, ui), log = (p.followUpLog || []).slice(-3).reverse();
+      const done = log.length ? `<div class="stack mt6">${log.map((e) => `<article class="card log-entry">
+        <p class="note">Muse finished ${esc(whenFull(e.doneAt))} · ${esc(e.reason)}</p><p class="mt6">${esc(e.result)}</p></article>`).join("")}</div>` : "";
+      if (f) return `<article class="card next-step"><p><b>Muse is on it: ${esc(f.reason)}.</b>${f.note ? ` ${esc(f.note)}` : ""}</p>
+        <p class="note mt6">Asked ${esc(whenFull(f.requestedAt))}. Muse checks these requests on a schedule, every 2 hours from 8:00am to 10:00pm PT, and reports in chat. The app can't wake Muse the second you tap.</p>
+        <p class="note mt6">Muse researches and drafts. No host gets messaged and nothing gets booked until Duy says "ok" to the exact draft.</p>
+        ${ui.canWrite ? `<div class="row-actions"><button class="btn" type="button" data-followup-cancel>Cancel this request</button></div>` : ""}</article>${done}`;
+      if (!ui.canWrite) return `<p class="note">Duy can ask Muse to follow up on this one from his own sign-in.</p>${done}`;
+      return `<article class="card">
+        <label>What should Muse do?<select id="followUpReason">${FOLLOW_UP_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label>
+        <label class="mt6">Short note, if it helps<input id="followUpNote" type="text" maxlength="240" placeholder="For example: is the upstairs room still open for February?"></label>
+        <div class="row-actions"><button class="btn btn-primary" type="button" data-followup-ask>Work on this</button></div>
+        <p class="note mt6">Muse checks these requests on a schedule, every 2 hours from 8:00am to 10:00pm PT, and reports in chat. The app can't wake Muse the second you tap, so expect hours, not minutes.</p>
+        <p class="note mt6">Muse researches and drafts. No host gets messaged and nothing gets booked until Duy says "ok" to the exact draft.</p>
+      </article>${done}`; })()}
+    <div class="section-head"><h2>Why this score</h2><span class="note">${star(l)}</span></div>
+    <article class="card">${(() => { const sc = scoreOf(l); return `
+      ${sc.provisional ? `<p class="warn"><b>Provisional.</b> Still unverified: ${esc(sc.missing.join(", "))}. The score will move when the host answers.</p>` : ""}
+      ${sc.parts.map((x) => `<div class="score-row"><div class="row"><h3>${esc(x.label)}</h3>
+        <span class="num score-pts ${x.pts < 0 ? "down" : ""}">${x.pts < 0 ? "" : "+"}${x.pts.toFixed(2).replace(/0$/,"")}${x.max ? ` <span class="note">of ${x.max.toFixed(1)}</span>` : ""}</span></div>
+        <p class="note mt6">${tx(x.why)}</p></div>`).join("")}
+      <p class="note mt6">Same rubric for every listing, computed from the listing's own facts. Area weighs most, and ruled-out places cap at 4.0/10 however cheap they are.</p>`; })()}</article>
     <div class="section-head"><h2>Facts</h2></div>
     <div class="kv">
+      <p><b>Drive:</b> ${esc(driveLabel(l))} to the VA clinic. ${esc(l.driveBasis || "")}</p>
       ${l.amenities ? `<p>${tx(l.amenities)}</p>` : ""}
       ${l.term ? `<p><b>Term:</b> ${tx(l.term)}</p>` : ""}
+      ${(() => { const e = ninetyDayEstimate(l); return e ? `<p class="term-estimate num"><b>If the ${esc(e.label)} minimum holds:</b> about ${e.lowNights}-${e.highNights} nights beyond the 81-84 she'd need leaving May 8-9, est. ${money(e.low)}-${money(e.high)} total (${perMonth(e.rent)} &divide; 30 nights = $${e.perNight.toFixed(2)}/night). Duy's fine with that as a fallback: the extra nights are move-out buffer, so she can pack and leave without rushing, and 3-5 days of buffer is normal anyway. Estimate only, based on the rent shown here before any utilities or fees that aren't included. A host counting 3 calendar months from mid-February lands about a night shorter, and we still ask for the preferred dates first.</p>` : ""; })()}
       ${l.fees ? `<p><b>${feesLabel(l)}:</b> ${tx(l.fees)}</p>` : ""}
       ${l.areaNote ? `<p><b>Area:</b> ${tx(l.areaNote)}</p>` : ""}
       ${l.notes ? `<p>${tx(l.notes)}</p>` : ""}

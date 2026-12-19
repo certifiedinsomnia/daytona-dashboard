@@ -645,6 +645,12 @@ const refreshSheet = () => { if (openListingId) openListing(openListingId); };
 document.addEventListener("click", async (e) => {
   const open = e.target.closest("[data-open-listing]");
   if (open) { openListing(open.dataset.openListing); return; }
+  // "Work on this" on a card opens the sheet at the follow-up form, so the
+  // request always carries a reason. The request itself is recorded by the
+  // sheet button below.
+  const work = e.target.closest("[data-work-listing]");
+  if (work) { openListing(work.dataset.workListing);
+    $("#followUpHead")?.scrollIntoView({ block: "start" }); return; }
   const id = openListingId;
   if (!id || !e.target.closest("#sheet")) return;
   const now = () => new Date().toISOString();
@@ -663,6 +669,23 @@ document.addEventListener("click", async (e) => {
   }
   if (!canWrite()) return;
   const cur = state.statuses[id] || {};
+  // Follow-up request: written to the progress document, which a scheduled
+  // Muse check reads. The app can't wake Muse, and the UI says so.
+  if (e.target.closest("[data-followup-ask]")) {
+    const reason = $("#followUpReason")?.value || "Check availability";
+    const note = ($("#followUpNote")?.value || "").trim().slice(0, 240);
+    patchListing(id, { followUp: { reason, note, requestedAt: now() } });
+    // Only claim Muse is on it once the request really reached Firestore.
+    if (!await saveProgress("Muse is on it. The next scheduled check will pick this up.")) {
+      state.statuses = { ...state.statuses, [id]: cur }; render(); refreshSheet(); return;
+    }
+    render(); refreshSheet(); return;
+  }
+  if (e.target.closest("[data-followup-cancel]")) {
+    const { followUp, ...rest } = cur;
+    state.statuses = { ...state.statuses, [id]: { ...rest, updatedAt: now() } };
+    render(); refreshSheet(); await saveProgress("Follow-up request cancelled"); return;
+  }
   if (e.target.closest("[data-copy-dismiss]")) { $("#copyConfirm").hidden = true; return; }
   if (e.target.closest("[data-mark-messaged]")) {
     patchListing(id, { status: "Messaged",
