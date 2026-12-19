@@ -271,7 +271,7 @@ export function renderAll(data, ui = {}) {
     <div class="stack">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<article class="card">
       <p><b>${esc(f.reason)}.</b>${f.note ? ` ${esc(f.note)}` : ""}</p>
       <p class="note mt6">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</p>
-      <p class="note mt6">Muse checks these requests on a schedule and reports in chat. The app can't wake Muse the second you tap, so expect hours, not minutes.</p>
+      <p class="note mt6">Muse checks these requests on a schedule and reports in chat. The app can't wake Muse the second you tap, so expect up to an hour.</p>
       <div class="row-actions"><button class="btn" type="button" data-open-listing="${esc(l.id)}">Open its sheet</button></div>
     </article>`; }).join("")}</div>` : ""}
     <div class="section-head"><h2>Next actions</h2></div>
@@ -395,7 +395,7 @@ export function renderListingSheet(data, ui, id) {
       const done = log.length ? `<div class="stack mt6">${log.map((e) => `<article class="card log-entry">
         <p class="note">Muse finished ${esc(whenFull(e.doneAt))} · ${esc(e.reason)}</p><p class="mt6">${esc(e.result)}</p></article>`).join("")}</div>` : "";
       if (f) return `<article class="card next-step"><p><b>Muse is on it: ${esc(f.reason)}.</b>${f.note ? ` ${esc(f.note)}` : ""}</p>
-        <p class="note mt6">Asked ${esc(whenFull(f.requestedAt))}. Muse checks these requests on a schedule, every 2 hours from 8:00am to 10:00pm PT, and reports in chat. The app can't wake Muse the second you tap.</p>
+        <p class="note mt6">Asked ${esc(whenFull(f.requestedAt))}. Muse checks these requests on a schedule, every hour, day and night, weekends included, and reports in chat. The app can't wake Muse the second you tap.</p>
         <p class="note mt6">Muse researches and drafts. No host gets messaged and nothing gets booked until Duy says "ok" to the exact draft.</p>
         ${ui.canWrite ? `<div class="row-actions"><button class="btn" type="button" data-followup-cancel>Cancel this request</button></div>` : ""}</article>${done}`;
       if (!ui.canWrite) return `<p class="note">Duy can ask Muse to follow up on this one from his own sign-in.</p>${done}`;
@@ -403,7 +403,7 @@ export function renderListingSheet(data, ui, id) {
         <label>What should Muse do?<select id="followUpReason">${FOLLOW_UP_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label>
         <label class="mt6">Short note, if it helps<input id="followUpNote" type="text" maxlength="240" placeholder="For example: is the upstairs room still open for February?"></label>
         <div class="row-actions"><button class="btn btn-primary" type="button" data-followup-ask>Work on this</button></div>
-        <p class="note mt6">Muse checks these requests on a schedule, every 2 hours from 8:00am to 10:00pm PT, and reports in chat. The app can't wake Muse the second you tap, so expect hours, not minutes.</p>
+        <p class="note mt6">Muse checks these requests on a schedule, every hour, day and night, weekends included, and reports in chat. The app can't wake Muse the second you tap, so expect up to an hour.</p>
         <p class="note mt6">Muse researches and drafts. No host gets messaged and nothing gets booked until Duy says "ok" to the exact draft.</p>
       </article>${done}`; })()}
     <div class="section-head"><h2>Why this score</h2><span class="note">${star(l)}</span></div>
