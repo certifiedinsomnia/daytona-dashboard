@@ -736,7 +736,24 @@ document.addEventListener("input", (e) => {
 /* ---------- Actions ---------- */
 document.addEventListener("click", async (e) => {
   const goto = e.target.closest("[data-goto]");
-  if (goto) { switchTab(goto.dataset.goto); return; }
+  if (goto) {
+    switchTab(goto.dataset.goto);
+    const target = goto.dataset.gotoTarget;
+    if (target) {
+      // Two frames: the tab was hidden a moment ago, so the browser needs
+      // a layout pass before the target has a position to scroll to.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = document.getElementById(target);
+        if (!el) return;
+        // A collapsed stage (New, Ruled out) has to open first, or the
+        // jump would land on a closed summary with nothing under it.
+        if (el.tagName === "DETAILS") el.open = true;
+        el.closest("details")?.setAttribute("open", "");
+        el.scrollIntoView({ block: "start" });
+      }));
+    }
+    return;
+  }
   const nav = e.target.closest(".nav-btn");
   if (nav) { switchTab(nav.dataset.tab); return; }
   const copy = e.target.closest("[data-copy]");

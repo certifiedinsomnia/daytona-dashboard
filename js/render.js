@@ -219,6 +219,17 @@ function listingCard(l, ui, showStage = true) {
     </div></article>`;
 }
 
+/* Home is a dashboard, not a copy of the other tabs. Anything with a real
+   home elsewhere shows here as one title row, and the whole row is the tap
+   target: app.js switches to that tab, opens a collapsed stage when the
+   target sits in one, and scrolls to the exact section. */
+export const stageId = (stage) => "stage-" + stage.toLowerCase().replace(/[^a-z]+/g, "-");
+const jumpRow = (title, meta, tab, target = "", tabLabel = "") => `
+  <button class="jump-row" type="button" data-goto="${esc(tab)}"${target ? ` data-goto-target="${esc(target)}"` : ""}>
+    <span class="jump-text"><b>${esc(title)}</b>${meta ? `<span class="note">${esc(meta)}</span>` : ""}</span>
+    <span class="jump-btn">${esc(tabLabel || TITLES[tab][0])} &rsaquo;</span>
+  </button>`;
+
 function nextActions(data, ui, active) {
   const rank = { "Lease review": 0, "Video call": 1, "Replied": 2, "Messaged": 3, "Shortlisted": 4 };
   const verb = {
@@ -238,67 +249,72 @@ export function renderAll(data, ui = {}) {
   const main = all.filter((l) => l.group === "main"), comp = all.filter((l) => l.group === "comparison"),
     backup = all.filter((l) => l.group === "backup");
   const active = main.concat(backup);
-  const s = stat(main), rooms = stat(main.filter((l) => l.type === "Room")), whole = stat(main.filter((l) => l.type === "Whole unit"));
+  const s = stat(main);
   const days = Math.ceil((new Date(t.moveInStart + "T12:00:00") - new Date()) / 864e5);
   const inStage = (stage, pool = all) => pool.filter((l) => statusOf(l, ui) === stage);
   const atLeast = (stage) => active.filter((l) => STAGES.indexOf(statusOf(l, ui)) >= STAGES.indexOf(stage)
     && statusOf(l, ui) !== "Ruled out").length;
   const shortlisted = inStage("Shortlisted", active).length, messaged = atLeast("Messaged"),
     videos = atLeast("Video call"), leases = atLeast("Lease review"), booked = inStage("Booked", active).length;
+  // One short line of fact per phase. The long guidance that used to ride
+  // along here lives with the tab it belongs to (safety and key dates in
+  // Pipeline, criteria and the score rubric in Listings).
   const phases = [
-    ["Search", true, `${listingsWord(main.length)} in the main sample, ${backup.length} New Smyrna backups. Area check and deep ZIP search done Dec 18.`],
-    ["Shortlist", shortlisted + messaged > 0, `${listingsWord(shortlisted + messaged)} shortlisted or further, in Duy's area order: 32124/32174, conditional 32117, Port Orange, New Smyrna backup.`],
-    ["Message hosts", messaged > 0, messaged ? `${listingsWord(messaged)} messaged or further.` : `Nothing sent yet. ${(data.drafts || []).length} drafts sit inside their listing sheets, waiting for Duy's ok.`],
-    ["Video calls", videos > 0, videos ? `${listingsWord(videos)} at video call or further.` : "No video call yet. No deposit before a live walkthrough."],
-    ["Lease", leases > 0, booked ? "Booked. The lease step is done." : leases ? `${listingsWord(leases)} in lease review.` : "No lease under review yet. Full term in one lease, exact address and dates."],
-    ["Move-in Feb 14-16, out May 8-9 or a few days later", false, "Inside Speedweeks, so Feb 14 or 15 will be calmer than race weekend. I-95 exit 265, stay off International Speedway Blvd. A 90-day term would just make move-out unhurried."],
+    ["Search", true, `${listingsWord(main.length)} in the main sample · ${backup.length} New Smyrna backups`],
+    ["Shortlist", shortlisted + messaged > 0, `${listingsWord(shortlisted + messaged)} shortlisted or further`],
+    ["Message hosts", messaged > 0, messaged ? `${listingsWord(messaged)} messaged or further` : `Nothing sent yet · ${(data.drafts || []).length} drafts waiting for Duy's ok`],
+    ["Video calls", videos > 0, videos ? `${listingsWord(videos)} at video call or further` : "None yet"],
+    ["Lease", leases > 0, booked ? "Booked" : leases ? `${listingsWord(leases)} in lease review` : "None under review yet"],
+    ["Move-in", false, "Feb 14-16 · out May 8-9, or a few days later as buffer"],
   ];
   const currentPhase = phases.findIndex(([, done]) => !done);
   const actions = nextActions(data, ui, active);
   const onIt = all.filter((l) => openFollowUp(l, ui));
-  const under = main.filter((l) => l.price <= t.target).length;
+  const under = main.filter((l) => l.price != null && l.price <= t.target).length; // null <= target is true in JS, and an unpriced lead is not under budget
 
+  const upcoming = (data.timeline || []).filter((m) => m.state !== "done");
+  const actionStage = actions.length ? statusOf(actions[0].l, ui) : "New";
   const home = `
     <article class="card trip-hero"><p class="note">Move in ${esc(t.moveInWindow)} · ${esc(t.stayEnd)}</p>
       <p class="countdown num">${days > 0 ? days + " days to move-in" : "Move-in window is here"}</p>
       <p class="note">${esc(t.clinic)}</p></article>
+
     <div class="section-head"><h2>Project phases</h2></div>
-    <article class="card">${phases.map(([label, done, note], i) => `<div class="phase ${done ? "is-done" : i === currentPhase ? "is-current" : ""}">
+    <article class="card home-card">${phases.map(([label, done, meta], i) => `<div class="phase phase-compact ${done ? "is-done" : i === currentPhase ? "is-current" : ""}">
       <span class="phase-dot" aria-hidden="true"></span>
       <div><div class="row"><h3>${esc(label)}</h3><span class="badge ${done ? "up" : i === currentPhase ? "warn" : "brand"}">${done ? "Done" : i === currentPhase ? "Now" : "Later"}</span></div>
-      <p class="note mt6">${esc(note)}</p></div></div>`).join("")}</article>
-    ${onIt.length ? `<div class="section-head"><h2>Muse is on it</h2></div>
-    <div class="stack">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<article class="card">
-      <p><b>${esc(f.reason)}.</b>${f.note ? ` ${esc(f.note)}` : ""}</p>
-      <p class="note mt6">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</p>
-      <p class="note mt6">Muse checks these requests on a schedule and reports in chat. The app can't wake Muse the second you tap, so expect up to an hour.</p>
-      <div class="row-actions"><button class="btn" type="button" data-open-listing="${esc(l.id)}">Open its sheet</button></div>
-    </article>`; }).join("")}</div>` : ""}
-    <div class="section-head"><h2>Next actions</h2></div>
-    ${actions.length ? `<div class="stack">${actions.map(({ l, text }) => `<article class="card">
-      <p><b>${esc(text)}.</b></p>
-      <p class="note mt6">${tx(l.title)} · ${perMonth(l.price)} · ${esc(l.areaGrade || l.area)} · ${esc(statusOf(l, ui))}</p>
-      <p class="open-q">${tx(openQuestion(l, ui))}</p>
-      <div class="row-actions"><button class="btn btn-primary" type="button" data-open-listing="${esc(l.id)}">Open its sheet</button></div>
-    </article>`).join("")}</div>` : `<div class="empty">Nothing is shortlisted yet, so there's no honest next action. Shortlist a listing in the Pipeline first.</div>`}
-    <div class="section-head"><h2>Key dates</h2></div>
-    <article class="card">${(data.timeline || []).filter((m) => m.state !== "done").map((m) => `<div class="milestone">
-      <p class="when">${esc(m.date)}</p><h3>${esc(m.label)}</h3><p class="note mt6">${esc(m.note)}</p></div>`).join("")}</article>
-    <div class="section-head"><h2>Price at a glance</h2></div>
-    <article class="card"><p class="note">Median rent of ${listingsWord(s.n)} · target ${perMonth(t.target)}</p>
-      <p class="countdown num">${perMonth(s.med)}</p>
-      <p class="note num">Rooms ${perMonth(rooms.med)} (${listingsWord(rooms.n)}) · whole units ${perMonth(whole.med)} (${listingsWord(whole.n)}) · ${under} of ${s.n} listings at or under target</p>
-      <div class="row-actions"><button class="btn" type="button" data-goto="pricing">Median by area</button>
-      <button class="btn" type="button" data-goto="pipeline">Open pipeline</button></div></article>
-    <div class="section-head"><h2>Checked, so you don't have to wonder</h2></div>
-    <article class="card">${(data.checkedNotes || []).map((x) => `<p class="mt6">${tx(x)}</p>`).join("")}
-      <p class="note mt6">The ★ score is one rubric for every listing: area safety 3.0, drive 1.5, price 1.3, term 1.3, bathroom 1.2, laundry/wifi/parking 0.9, reviews 0.8, minus named red flags like flood risk. Ruled-out places cap at 4.0/10. Open any sheet to see its points, and "~ provisional" means a key fact still isn't verified.</p></article>
-    <div class="section-head"><h2>Before any deposit</h2></div>
-    <article class="card"><ul class="check-list">${(data.safety || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article>
-    <div class="section-head"><h2>Criteria and groups</h2></div>
-    <article class="card"><p>${esc(t.criteria)}</p>
-      <p class="note mt6">Target ${perMonth(t.target)}, with good options kept to about ${perMonth(1600)} so a tight filter doesn't hide the right place.</p>
-      ${(data.groups || []).map((g) => `<p class="mt6"><a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${esc(g.name)}</a> <span class="note">${esc(g.note)}</span></p>`).join("")}</article>`;
+      <p class="note">${esc(meta)}</p></div></div>`).join("")}</article>
+
+    ${onIt.length ? `<div class="section-head"><h2>Muse is on it</h2><span class="note">checked every hour</span></div>
+    <article class="card home-card">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<div class="home-row">
+      <div class="home-row-text"><b>${esc(f.reason)}</b>
+      <p class="note">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</p></div>
+      <button class="btn" type="button" data-open-listing="${esc(l.id)}">Sheet &rsaquo;</button>
+    </div>`; }).join("")}</article>` : ""}
+
+    <div class="section-head"><h2>Next actions</h2>${actions.length ? `<span class="note">top ${Math.min(3, actions.length)}</span>` : ""}</div>
+    ${actions.length ? `<article class="card home-card">${actions.slice(0, 3).map(({ l, text }) => `<div class="home-row">
+      <div class="home-row-text"><b>${tx(l.title)}</b>
+      <p class="note">${esc(text)} · ${perMonth(l.price)}</p></div>
+      <button class="btn btn-primary" type="button" data-open-listing="${esc(l.id)}">Sheet &rsaquo;</button>
+    </div>`).join("")}
+      ${jumpRow(`All ${actionStage.toLowerCase()} listings`, "Every stage, nearest first", "pipeline", stageId(actionStage))}
+    </article>` : `<article class="card home-card"><p class="note">Nothing is shortlisted yet, so there's no honest next action.</p>
+      ${jumpRow("New listings", "Shortlist one to get started", "pipeline", stageId("New"))}</article>`}
+
+    <div class="section-head"><h2>Key dates</h2><span class="note">next ${Math.min(4, upcoming.length)} of ${upcoming.length}</span></div>
+    <article class="card home-card">${upcoming.slice(0, 4).map((m) => `<div class="date-row">
+      <span class="when">${esc(m.date)}</span><b>${esc(m.label)}</b></div>`).join("")}
+      ${jumpRow("Key dates and events", "Speedweeks, Bike Week, spring break, rechecks", "pipeline", "keyDatesSection")}
+    </article>
+
+    <div class="section-head"><h2>In the other tabs</h2></div>
+    <article class="card home-card jump-card">
+      ${jumpRow("Pricing", `Median ${perMonth(s.med)} · ${listingsWord(s.n)} · ${under} at or under ${perMonth(t.target)}`, "pricing")}
+      ${jumpRow("Checked, so you don't have to wonder", "The Napier, Drift, Atlantica, flooding and area calls", "pipeline", "checkedSection")}
+      ${jumpRow("Before any deposit", `${(data.safety || []).length} checks before money moves`, "pipeline", "depositSection")}
+      ${jumpRow("Criteria, groups and the ★ score", "What Tram needs, where to look, how the score works", "listings", "criteriaSection")}
+    </article>`;
 
   const pipeline = `
     <p class="note">Nearest to the VA clinic first inside each stage. Nearest isn't safest here, because the closest rooms sit on the corridor Duy made conditional, so the ★ score and the Listings sorts still matter. ${ui.canWrite ? "Work on this asks Muse to follow up." : "You can view everything; changes are Duy's."}</p>
@@ -309,12 +325,22 @@ export function renderAll(data, ui = {}) {
         : `<div class="empty">Nothing here yet.</div>`;
       const head = `<span>${esc(stage)}</span><span class="badge ${badgeClass(stage)}">${listingsWord(xs.length)}</span>`;
       return ["New", "Ruled out"].includes(stage)
-        ? `<details class="stage"><summary>${head}</summary>${body}</details>`
-        : `<section class="stage"><div class="section-head"><h2>${esc(stage)}</h2><span class="badge ${badgeClass(stage)}">${listingsWord(xs.length)}</span></div>${body}</section>`;
+        ? `<details class="stage jump-target" id="${stageId(stage)}"><summary>${head}</summary>${body}</details>`
+        : `<section class="stage jump-target" id="${stageId(stage)}"><div class="section-head"><h2>${esc(stage)}</h2><span class="badge ${badgeClass(stage)}">${listingsWord(xs.length)}</span></div>${body}</section>`;
     }).join("")}
     <div class="section-head"><h2>Comparison only</h2></div>
     <p class="note">Airbnb and extended-stay hotels, priced per month for the same window. They don't enter the pipeline or the median.</p>
-    <div class="stack mt6">${[...comp].sort(byDrive).map((l) => listingCard(l, ui)).join("")}</div>`;
+    <div class="stack mt6">${[...comp].sort(byDrive).map((l) => listingCard(l, ui)).join("")}</div>
+
+    <div class="section-head jump-target" id="depositSection"><h2>Before any deposit</h2></div>
+    <article class="card"><ul class="check-list">${(data.safety || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article>
+
+    <div class="section-head jump-target" id="keyDatesSection"><h2>Key dates and events</h2></div>
+    <article class="card">${(data.timeline || []).map((m) => `<div class="milestone ${m.state === "done" ? "is-done" : ""}">
+      <p class="when">${esc(m.date)}</p><h3>${esc(m.label)}</h3><p class="note mt6">${esc(m.note)}</p></div>`).join("")}</article>
+
+    <div class="section-head jump-target" id="checkedSection"><h2>Checked, so you don't have to wonder</h2></div>
+    <article class="card">${(data.checkedNotes || []).map((x) => `<p class="mt6">${tx(x)}</p>`).join("")}</article>`;
 
   const f = ui.filters || {};
   const q = String(f.q || "").trim().toLowerCase();
@@ -340,7 +366,15 @@ export function renderAll(data, ui = {}) {
         <option value="low"${f.sort === "low" ? " selected" : ""}>Rent in $/month, low first</option>
         <option value="high"${f.sort === "high" ? " selected" : ""}>Rent in $/month, high first</option></select></label>
       <p class="note mt6">${listingsWord(shown.length)} shown, backups and ruled-out included.</p></article>
-    <div class="stack mt6">${shown.map((l) => listingCard(l, ui)).join("") || `<div class="empty">No listing matches that search.</div>`}</div>`;
+    <div class="stack mt6">${shown.map((l) => listingCard(l, ui)).join("") || `<div class="empty">No listing matches that search.</div>`}</div>
+
+    <div class="section-head jump-target" id="criteriaSection"><h2>Criteria and groups</h2></div>
+    <article class="card"><p>${esc(t.criteria)}</p>
+      <p class="note mt6">Target ${perMonth(t.target)}, with good options kept to about ${perMonth(1600)} so a tight filter doesn't hide the right place.</p>
+      ${(data.groups || []).map((g) => `<p class="mt6"><a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${esc(g.name)}</a> <span class="note">${esc(g.note)}</span></p>`).join("")}</article>
+
+    <div class="section-head jump-target" id="scoreRubricSection"><h2>How the ★ score works</h2></div>
+    <article class="card"><p>The ★ score is one rubric for every listing: area safety 3.0, drive 1.5, price 1.3, term 1.3, bathroom 1.2, laundry/wifi/parking 0.9, reviews 0.8, minus named red flags like flood risk. Ruled-out places cap at 4.0/10. Open any sheet to see its points, and "~ provisional" means a key fact still isn't verified.</p></article>`;
 
   const buckets = []; for (let lo = 700; lo < 1600; lo += 100) buckets.push([lo, main.filter((l) => l.price >= lo && l.price < lo + 100).length]);
   const maxB = Math.max(1, ...buckets.map((b) => b[1]));
@@ -349,7 +383,7 @@ export function renderAll(data, ui = {}) {
       <p class="countdown num">${perMonth(s.med)}</p>
       <p class="note num">Range ${perMonth(s.lo)} to ${perMonth(s.hi)} · target ${perMonth(t.target)} · ${under} of ${s.n} listings at or under it</p>
       <p class="mt6">The market fits the budget. What doesn't fit yet is the term: most posts say available now, and none confirms holding a room to mid-February through Daytona 500.</p></article>
-    <div class="section-head"><h2>Median by area priority</h2></div>
+    <div class="section-head jump-target" id="medianAreaSection"><h2>Median by area priority</h2></div>
     <article class="card">${statRows(groupBy(main, "areaGrade"), t.target)}<p class="note mt6">Priority 1 (32124 and mainland Ormond) is not a premium: quiet suburbs still land around target. New Smyrna backups and ruled-out areas are excluded.</p></article>
     <div class="section-head"><h2>By type</h2></div><article class="card">${statRows(groupBy(main, "type"), t.target)}</article>
     <div class="section-head"><h2>Distribution</h2></div>
