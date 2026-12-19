@@ -232,3 +232,18 @@ details.stage[open] > summary span:first-child::after{content:" \2212"}
 .log-entry p{white-space:pre-wrap;overflow-wrap:anywhere}
 .dist-band{width:118px;flex:none}
 .dist-row .dist-n{width:auto;min-width:64px;text-align:right;font-size:12.5px}
+
+/* Score, drive, and Muse follow-up state */
+.score-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.score{font-size:15px;font-weight:750;color:var(--brand);white-space:nowrap}
+.star{color:var(--warn);font-size:16px}
+.drive{font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap}
+.on-it{margin-top:8px;font-size:13.5px;background:var(--warn-tint);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.score-row{border-top:1px solid var(--line-soft);padding-top:10px;margin-top:10px}
+.score-row:first-of-type{border-top:0}
+.score-pts{font-weight:750;color:var(--brand);white-space:nowrap}
+
+/* 90-day fallback: neutral information, not a warning. Duy would take
+   the extra nights as move-out buffer, so this uses the brand tint. */
+.term-estimate{margin-top:8px;font-size:13px;background:var(--brand-tint);border:1px solid var(--line-soft);border-radius:10px;padding:8px 12px}
+.term-estimate b{color:var(--brand)}
