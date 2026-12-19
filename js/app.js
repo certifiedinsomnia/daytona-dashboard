@@ -1,5 +1,5 @@
 import { firebaseConfig, ownerEmails, writerEmails, isPlaceholderConfig } from "./firebase-config.js";
-import { renderAll, TITLES, esc } from "./render.js";
+import { renderAll, renderListingSheet, withUnits, STAGES, TITLES, esc } from "./render.js";
 import {
   b64url, unb64url, loadLock as loadLockFor, saveLock as saveLockFor,
   lockEnabledFor, makePinRecord, verifyPinRecord, pinProblem,
@@ -29,6 +29,7 @@ let unlocked = false;
 let hiddenAt = 0;
 let sessionGen = 0;
 let activeTab = "home";
+let openListingId = null;
 let enterAppFn = null;
 let stopDataFn = null;
 let signOutFn = null;
@@ -569,15 +570,19 @@ async function handleLockAction(action) {
 $("#appLockBtn").addEventListener("click", openAppLockSettings);
 
 /* ---------- Rendering ---------- */
+const canWrite = () => writerEmails.includes(String(state.user?.email || "").toLowerCase());
+const uiState = () => ({ statuses: state.statuses, filters: state.filters, canWrite: canWrite() });
 function render() {
   if (!unlocked || !state.data) return;
-  const pages = renderAll(state.data, { statuses: state.statuses, filters: state.filters, canWrite: writerEmails.includes(String(state.user?.email||'').toLowerCase()) });
+  const searchFocused = document.activeElement?.matches?.("[data-search]");
+  const pages = renderAll(state.data, uiState());
   for (const [key, html] of Object.entries(pages)) $(`[data-page="${key}"]`).innerHTML = html;
   // The CSP (style-src 'self') blocks inline style attributes, so bar
   // widths travel as data attributes and get applied through the CSSOM,
   // which the policy allows. Without this every bar renders full width.
   $$("[data-w]").forEach((el) => { el.style.width = `${el.dataset.w}%`; });
   $$("[data-l]").forEach((el) => { el.style.left = `${el.dataset.l}%`; });
+  if (searchFocused) { const b = $("[data-search]"); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
 }
 function switchTab(tab) {
   if (!TITLES[tab]) tab = "home";
@@ -607,19 +612,110 @@ function showDataUnavailable() {
     </article>`;
 }
 
+/* ---------- Listing sheet: one place to work one listing ----------
+   Progress lives in the single progress document as a JSON payload
+   string, which is exactly the shape firestore.rules already allows
+   ({payload, updatedAt}, payload a string of at most 50000 chars, Duy
+   the only writer). Stage, steps, notes, reply log and edited drafts
+   all ride inside that payload, so the shared rules don't change. */
+async function saveProgress(what = "Saved") {
+  if (!db || !fs || !canWrite()) return false;
+  const payload = JSON.stringify({ statuses: state.statuses });
+  if (payload.length > 49000) { toast("Progress is too large to save. Trim old reply logs."); return false; }
+  try {
+    await fs.setDoc(fs.doc(db, "daytonaHousing", "progress"),
+      { payload, updatedAt: fs.serverTimestamp() });
+    toast(what); return true;
+  } catch { toast("Couldn't save. Check your connection."); return false; }
+}
+function patchListing(id, patch) {
+  const prev = state.statuses[id] || {};
+  state.statuses = { ...state.statuses,
+    [id]: { ...prev, ...patch, updatedAt: new Date().toISOString() } };
+}
+function openListing(id) {
+  const l = state.data?.listings?.find((x) => x.id === id);
+  if (!l) return;
+  openListingId = id;
+  const dlg = openSheet(withUnits(l.title), renderListingSheet(state.data, uiState(), id));
+  dlg.addEventListener("close", () => { if (openListingId === id) openListingId = null; }, { once: true });
+}
+const refreshSheet = () => { if (openListingId) openListing(openListingId); };
+
+document.addEventListener("click", async (e) => {
+  const open = e.target.closest("[data-open-listing]");
+  if (open) { openListing(open.dataset.openListing); return; }
+  const id = openListingId;
+  if (!id || !e.target.closest("#sheet")) return;
+  const now = () => new Date().toISOString();
+  if (e.target.closest("[data-copy-sheet]")) {
+    const box = $("#sheetDraft");
+    const text = box ? box.value
+      : state.data?.drafts?.find((d) => d.listingId === id)?.text || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      const c = $("#copyConfirm");
+      // Copying is not sending. Only Duy's explicit tap marks it sent.
+      if (c && canWrite()) { c.hidden = false; c.scrollIntoView({ block: "nearest" }); }
+      else toast("Message copied");
+    } catch { toast("Copy failed. Long-press the text to select it."); }
+    return;
+  }
+  if (!canWrite()) return;
+  const cur = state.statuses[id] || {};
+  if (e.target.closest("[data-copy-dismiss]")) { $("#copyConfirm").hidden = true; return; }
+  if (e.target.closest("[data-mark-messaged]")) {
+    patchListing(id, { status: "Messaged",
+      steps: { ...(cur.steps || {}), messageSent: now() },
+      log: [...(cur.log || []), { at: now(), kind: "Sent", text: "Message sent by Duy." }] });
+    render(); refreshSheet(); await saveProgress("Marked Messaged"); return;
+  }
+  if (e.target.closest("[data-advance]")) {
+    const l = state.data.listings.find((x) => x.id === id);
+    const stage = cur.status || l.defaultStatus || "New";
+    const next = STAGES[Math.min(STAGES.indexOf("Booked"), STAGES.indexOf(stage) + 1)];
+    patchListing(id, { status: next });
+    render(); refreshSheet(); await saveProgress(`Moved to ${next}`); return;
+  }
+  if (e.target.closest("[data-save-draft]")) {
+    patchListing(id, { draft: $("#sheetDraft")?.value ?? "" });
+    await saveProgress("Draft edits saved"); return;
+  }
+  if (e.target.closest("[data-reset-draft]")) {
+    const { draft, ...rest } = cur;
+    state.statuses = { ...state.statuses, [id]: { ...rest, updatedAt: now() } };
+    refreshSheet(); await saveProgress("Original draft restored"); return;
+  }
+  if (e.target.closest("[data-save-notes]")) {
+    patchListing(id, { notes: $("#sheetNotes")?.value ?? "" });
+    await saveProgress("Notes saved"); return;
+  }
+  if (e.target.closest("[data-add-reply]")) {
+    const text = ($("#sheetReply")?.value || "").trim();
+    if (!text) { toast("Write the reply first."); return; }
+    const l = state.data.listings.find((x) => x.id === id);
+    const stage = cur.status || l.defaultStatus || "New";
+    patchListing(id, {
+      status: STAGES.indexOf(stage) < STAGES.indexOf("Replied") ? "Replied" : stage,
+      steps: { ...(cur.steps || {}), reply: now() },
+      log: [...(cur.log || []), { at: now(), kind: "Reply", text }] });
+    render(); refreshSheet(); await saveProgress("Reply logged"); return;
+  }
+});
+document.addEventListener("input", (e) => {
+  if (!e.target.matches("[data-search]")) return;
+  state.filters.q = e.target.value;
+  render();
+  const box = $("[data-search]");
+  if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+});
+
 /* ---------- Actions ---------- */
 document.addEventListener("click", async (e) => {
   const goto = e.target.closest("[data-goto]");
   if (goto) { switchTab(goto.dataset.goto); return; }
   const nav = e.target.closest(".nav-btn");
   if (nav) { switchTab(nav.dataset.tab); return; }
-  const draftBtn = e.target.closest("[data-copy-draft]");
-  if (draftBtn) {
-    const text = state.data?.drafts?.[Number(draftBtn.dataset.copyDraft)]?.text || "";
-    try { await navigator.clipboard.writeText(text); toast("Message copied"); }
-    catch { toast("Copy failed. Long-press the text to select it."); }
-    return;
-  }
   const copy = e.target.closest("[data-copy]");
   if (copy) {
     const value = copy.dataset.copy;
@@ -962,14 +1058,20 @@ boot().catch((err) => showSignIn(() => location.reload(), authErrorText(err)));
 document.addEventListener("change", async (e) => {
   const fl = e.target.closest("[data-filter]");
   if (fl) { state.filters[fl.dataset.filter] = fl.value; render(); return; }
-  const sel = e.target.closest("[data-status]");
-  if (!sel || !db || !fs) return;
-  const id = sel.dataset.status, prev = state.statuses[id] || {};
-  state.statuses = { ...state.statuses, [id]: { ...prev, status: sel.value, updatedAt: new Date().toISOString() } };
-  render();
-  try {
-    await fs.setDoc(fs.doc(db, "daytonaHousing", "progress"),
-      { payload: JSON.stringify({ statuses: state.statuses }), updatedAt: fs.serverTimestamp() });
-    toast("Status saved");
-  } catch { toast("Couldn't save that status. Check your connection."); }
+  const id = openListingId;
+  if (!id || !canWrite()) return;
+  const cur = state.statuses[id] || {};
+  const step = e.target.closest("[data-step]");
+  if (step) {
+    const steps = { ...(cur.steps || {}) };
+    if (step.checked) steps[step.dataset.step] = new Date().toISOString();
+    else delete steps[step.dataset.step];
+    patchListing(id, { steps });
+    render(); refreshSheet(); await saveProgress("Step saved"); return;
+  }
+  const sel = e.target.closest("[data-sheet-stage]");
+  if (sel) {
+    patchListing(id, { status: sel.value });
+    render(); refreshSheet(); await saveProgress("Stage saved");
+  }
 });
