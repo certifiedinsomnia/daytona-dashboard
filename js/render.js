@@ -40,11 +40,13 @@ function listingCard(l, ui) {
     <div class="chips"><span class="badge">${esc(l.type)}</span>
       <span class="badge ${l.bath==="Private"?"up":l.bath==="Shared"?"warn":""}">${esc(l.bath)} bath</span>
       ${l.price ? `<span class="badge ${l.price<=1100?"up":"warn"}">${l.price<=1100?"In budget":"Over $1,100"}</span>` : ""}
+      ${l.areaGrade?`<span class="badge ${l.priority===1?"up":l.priority===2?"warn":"brand"}">${esc(l.areaGrade)}</span>`:""}
       <span class="badge ${badgeClass(s)}">${esc(s)}</span></div>
     <div class="kv mt6">
       ${l.amenities?`<p>${esc(l.amenities)}</p>`:""}
       ${l.term?`<p><b>Term:</b> ${esc(l.term)}</p>`:""}
       ${l.fees?`<p><b>Fees:</b> ${esc(l.fees)}</p>`:""}
+      ${l.areaNote?`<p><b>Area:</b> ${esc(l.areaNote)}</p>`:""}
       ${l.notes?`<p>${esc(l.notes)}</p>`:""}
       ${l.flags?`<p class="warn"><b>Watch:</b> ${esc(l.flags)}</p>`:""}
       ${note?`<p><b>Your note:</b> ${esc(note)}</p>`:""}
@@ -57,14 +59,16 @@ function listingCard(l, ui) {
 
 export function renderAll(data, ui = {}) {
   const t = data.trip || {}, all = data.listings || [];
-  const main = all.filter((l)=>l.group==="main"), comp = all.filter((l)=>l.group==="comparison"), out = all.filter((l)=>l.group==="ruledout");
+  const main = all.filter((l)=>l.group==="main"), comp = all.filter((l)=>l.group==="comparison"), backup = all.filter((l)=>l.group==="backup"), out = all.filter((l)=>l.group==="ruledout");
   const s = stat(main), rooms = stat(main.filter((l)=>l.type==="Room")), whole = stat(main.filter((l)=>l.type==="Whole unit"));
   const days = Math.ceil((new Date(t.moveInStart+"T12:00:00") - new Date())/864e5);
   const counts = STATUSES.map((x)=>[x, main.concat(comp).filter((l)=>statusOf(l,ui)===x).length]).filter(([,n])=>n);
   const f = ui.filters || {};
-  let shown = main.concat(comp).filter((l)=>(!f.source||l.source===f.source)&&(!f.status||statusOf(l,ui)===f.status)&&(!f.bath||l.bath===f.bath)&&(!f.type||l.type===f.type));
+  let shown = main.concat(comp).filter((l)=>(!f.source||l.source===f.source)&&(!f.status||statusOf(l,ui)===f.status)&&(!f.bath||l.bath===f.bath)&&(!f.type||l.type===f.type)&&(!f.area||l.areaGrade===f.area));
   shown = [...shown].sort((a,b)=> f.sort==="high" ? b.price-a.price
-    : f.sort==="shortlist" ? (statusOf(a,ui)==="Shortlisted"?0:1)-(statusOf(b,ui)==="Shortlisted"?0:1) || a.price-b.price : a.price-b.price);
+    : f.sort==="low" ? a.price-b.price
+    : f.sort==="shortlist" ? (statusOf(a,ui)==="Shortlisted"?0:1)-(statusOf(b,ui)==="Shortlisted"?0:1) || (a.priority||4)-(b.priority||4) || a.price-b.price
+    : (a.priority||4)-(b.priority||4) || (statusOf(a,ui)==="Shortlisted"?0:1)-(statusOf(b,ui)==="Shortlisted"?0:1) || a.price-b.price);
   const opts = (vals,cur)=>`<option value="">All</option>`+vals.map((v)=>`<option${v===cur?" selected":""}>${esc(v)}</option>`).join("");
   const buckets=[]; for(let lo=700;lo<1600;lo+=100) buckets.push([lo, main.filter((l)=>l.price>=lo&&l.price<lo+100).length]);
   const maxB=Math.max(1,...buckets.map((b)=>b[1]));
@@ -76,7 +80,7 @@ export function renderAll(data, ui = {}) {
       <p class="note">${esc(t.clinic)}</p></article>
     <div class="section-head"><h2>Where this stands</h2></div>
     <article class="card"><div class="chips">${counts.map(([x,n])=>`<span class="badge ${badgeClass(x)}">${esc(x)} ${n}</span>`).join("")}</div>
-      <p class="mt6">Nothing messaged or booked yet. Seven drafts are ready; the next step is sending the shortlist the exact-dates question.</p>
+      <p class="mt6">Nothing messaged or booked yet. ${(data.drafts||[]).length} drafts are ready, and each asks address or cross streets first. Nothing goes out without Duy's ok.</p>
       <p class="note mt6">Recheck scheduled the morning of Jan 4, 2027, before the Charlotte trip.</p></article>
     <div class="section-head"><h2>Price at a glance</h2></div>
     <article class="card"><p class="note">Median of ${s.n} real candidates · target ${money(t.target)}</p>
@@ -85,7 +89,7 @@ export function renderAll(data, ui = {}) {
     <article class="card next-step"><h3>Speedweeks warning</h3><p class="mt6">${esc(t.warning)}</p></article>
     <div class="section-head"><h2>Jump to</h2></div>
     <div class="shortcut-grid">
-      <button class="shortcut" data-goto="listings"><b>Listings</b><span>${main.length} real, ${out.length} ruled out</span></button>
+      <button class="shortcut" data-goto="listings"><b>Listings</b><span>${main.length} real, ${backup.length} New Smyrna backup, ${out.length} ruled out</span></button>
       <button class="shortcut" data-goto="pricing"><b>Pricing</b><span>Medians by type, source, corridor</span></button>
       <button class="shortcut" data-goto="messages"><b>Messages</b><span>${(data.drafts||[]).length} drafts, tap to copy</span></button>
       <button class="shortcut" data-goto="progress"><b>Progress</b><span>Timeline and deposit rules</span></button>
@@ -96,13 +100,18 @@ export function renderAll(data, ui = {}) {
       <label>Source<select data-filter="source">${opts([...new Set(main.concat(comp).map((l)=>l.source))],f.source)}</select></label>
       <label>Status<select data-filter="status">${opts(STATUSES,f.status)}</select></label>
       <label>Bathroom<select data-filter="bath">${opts(["Private","Shared","Unknown"],f.bath)}</select></label>
-      <label>Type<select data-filter="type">${opts(["Room","Whole unit"],f.type)}</select></label></div>
+      <label>Type<select data-filter="type">${opts(["Room","Whole unit"],f.type)}</select></label>
+      <label>Area priority<select data-filter="area">${opts([...new Set(main.concat(comp).map((l)=>l.areaGrade).filter(Boolean))],f.area)}</select></label></div>
       <label class="mt6">Sort<select data-filter="sort">
-        <option value="low"${!f.sort||f.sort==="low"?" selected":""}>Price, low first</option>
+        <option value="priority"${!f.sort||f.sort==="priority"?" selected":""}>Duy's area priority, then price</option>
+        <option value="low"${f.sort==="low"?" selected":""}>Price, low first</option>
         <option value="high"${f.sort==="high"?" selected":""}>Price, high first</option>
         <option value="shortlist"${f.sort==="shortlist"?" selected":""}>Shortlisted first</option></select></label>
       <p class="note mt6">${shown.length} shown. ${ui.canWrite?"Changing a status saves it right away.":"You can view everything here; status changes are Duy's."}</p></article>
     <div class="stack mt6">${shown.map((l)=>listingCard(l,ui)).join("")||`<div class="empty">No listing matches those filters.</div>`}</div>
+    <div class="section-head"><h2>New Smyrna Beach backup</h2></div>
+    <p class="note">Three mainland rooms near I-95, 25-32 minutes to the VA at commute time. New Smyrna in February to April is a snowbird market (Furnished Finder median about $3,000), so these stay out of the Daytona median.</p>
+    <div class="stack mt6">${backup.map((l)=>listingCard(l,ui)).join("")}</div>
     <div class="section-head"><h2>Ruled out, scams and bait</h2></div>
     <p class="note">Kept here so nobody re-finds them, and kept out of every median.</p>
     <div class="stack mt6">${out.map((l)=>listingCard(l,ui)).join("")}</div>`;
@@ -118,12 +127,12 @@ export function renderAll(data, ui = {}) {
       <p class="note mt6">Each bar is a $100 band. Most of the market sits between $800 and $1,200.</p></article>
     <div class="section-head"><h2>By source</h2></div>
     <article class="card">${statRows(groupBy(main,"source"),t.target)}<p class="note mt6">Facebook and Craigslist run cheapest. Furnished Finder costs more and brings calendars, reviews and stated terms.</p></article>
-    <div class="section-head"><h2>By corridor</h2></div>
-    <article class="card">${statRows(groupBy(main,"corridor"),t.target)}<p class="note mt6">Beachside carries the premium and the bridge commute. Williamson / LPGA is closest to the clinic and still lands at target.</p></article>
+    <div class="section-head"><h2>By area priority</h2></div>
+    <article class="card">${statRows(groupBy(main,"areaGrade"),t.target)}<p class="note mt6">Priority 1 (32124 and mainland Ormond) is not a premium: quiet suburbs still land around target. New Smyrna backup rooms and ruled-out areas are excluded.</p></article>
     <div class="section-head"><h2>By bathroom</h2></div><article class="card">${statRows(groupBy(main,"bath"),t.target)}</article>
     <div class="section-head"><h2>Comparison, kept separate</h2></div>
     <article class="card">${statRows(groupBy(comp,"source"),0)}<p class="note mt6">Airbnb monthly discounts already average Speedweeks in. Hotels don't: the February month runs about 1.5x April, so a hotel only makes sense phoned for a real monthly rate. Neither enters the headline median.</p></article>
-    <p class="note mt6">Method: asking prices from Dec 17, 2026, utilities included where the post says so. Scams, weekly bait, student leases running to July, and duplicates are excluded. Small samples swing, so n rides next to every median.</p>`;
+    <p class="note mt6">Method: asking prices from Dec 17-18, 2026, utilities included where the post says so. Scams, weekly bait, student leases running to July, and duplicates are excluded. Small samples swing, so n rides next to every median.</p>`;
 
   const messages=`<p class="note">Each draft asks the exact question that listing leaves open. Copy it, then paste it where the listing lives.</p>
     <div class="stack mt6">${(data.drafts||[]).map((d,i)=>{const l=all.find((x)=>x.id===d.listingId);return `<article class="card">
