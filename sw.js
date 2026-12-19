@@ -1,5 +1,5 @@
-const CACHE = "daytona-dashboard-v9";
-const SHELL = ["./", "./index.html", "./css/app.css", "./js/app.js", "./js/render.js", "./js/app-lock.js", "./js/firebase-config.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png"];
+const CACHE = "daytona-dashboard-v10";
+const SHELL = ["./", "./index.html", "./css/app.css", "./js/refresh.js", "./js/app.js", "./js/render.js", "./js/app-lock.js", "./js/firebase-config.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png"];
 const SHELL_PATHS = new Set(SHELL.map((p) => new URL(p, self.location.href).pathname));
 // Public, version-pinned Firebase SDK code is cached too; without it the app
 // couldn't even restore the signed-in user offline. This is code only, not
