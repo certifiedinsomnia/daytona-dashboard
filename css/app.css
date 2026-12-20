@@ -46,13 +46,13 @@ code{background:var(--brand-tint);color:var(--brand);border-radius:6px;padding:1
 .app{max-width:560px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 .topbar{position:sticky;top:0;z-index:5;background:var(--surface);color:var(--ink);
   border-bottom:1px solid var(--line);
-  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
-  padding:calc(14px + env(safe-area-inset-top)) var(--pad) 12px;text-align:left}
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(10px + env(safe-area-inset-top)) var(--pad) 10px;text-align:left}
 .topbar h1{color:var(--brand);font-size:18px;font-weight:700}
 .topbar .note{color:var(--muted);font-size:12.5px;margin-top:2px}
 .topbar-actions{display:flex;gap:6px;flex:none}
-.topbar-actions .btn{padding:7px 13px;min-height:38px}
-.main{flex:1;padding:14px var(--pad) 104px;text-align:left}
+.topbar-actions .btn{padding:8px 12px;min-height:44px}
+.main{flex:1;padding:10px var(--pad) 88px;text-align:left}
 .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100%);z-index:6;
   display:flex;gap:5px;background:var(--surface);border-top:1px solid var(--line);
   padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
@@ -61,7 +61,7 @@ code{background:var(--brand-tint);color:var(--brand);border-radius:6px;padding:1
    equal columns that would wrap the long words. */
 .nav-btn{appearance:none;flex:1 1 auto;border:1px solid var(--line);background:var(--surface);
   color:var(--brand);font-size:11.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;
-  padding:8px 6px;border-radius:999px;cursor:pointer;min-height:40px}
+  padding:8px 6px;border-radius:999px;cursor:pointer;min-height:44px}
 .nav-btn:hover{background:var(--brand-tint)}
 .nav-btn.is-active{background:var(--brand);border-color:var(--brand);color:#ffffff;font-weight:600}
 
@@ -135,9 +135,9 @@ textarea{min-height:72px;resize:vertical}
 .pin-input{font-size:16px;letter-spacing:.35em;text-align:left}
 
 /* Trip additions: countdown tile, shortcuts, flight legs, copy rows */
-.trip-hero{background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:16px}
+.trip-hero{background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:12px 16px}
 .trip-hero .note{font-size:12.5px;color:var(--muted)}
-.countdown{font-size:24px;color:var(--brand);font-weight:750;letter-spacing:-.02em;line-height:1.15;margin:4px 0 3px}
+.countdown{font-size:24px;color:var(--brand);font-weight:750;letter-spacing:-.02em;line-height:1.15;margin:2px 0}
 .shortcut-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .shortcut{appearance:none;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);
   border-radius:var(--radius);padding:14px;cursor:pointer;min-height:60px}
@@ -252,24 +252,30 @@ details.stage[open] > summary span:first-child::after{content:" \2212"}
    dates only, then one title row per thing that lives in another tab.
    The whole jump row is the button, so there's no small tap target to
    miss on a phone. */
-[data-page="home"] .section-head{margin:16px 0 8px}
-.home-card{padding:6px 16px}
-.phase-compact{padding:9px 0;margin-top:0}
+[data-page="home"] .section-head{margin:11px 0 6px}
+.home-card{padding:4px 16px}
+.phase-compact{padding:5px 0;margin-top:0}
 .phase-compact .note{margin-top:1px}
-.home-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line-soft)}
+/* Next-action and follow-up rows are whole-row buttons (Duy, 20/12/2026):
+   the entire row opens the listing sheet, not just a small Sheet pill. */
+.home-row{appearance:none;width:100%;display:flex;align-items:center;gap:10px;text-align:left;
+  background:none;border:0;border-top:1px solid var(--line-soft);color:var(--ink);
+  font:inherit;padding:7px 0;cursor:pointer}
 .home-row:first-child{border-top:0}
+.home-row:hover .jump-btn{background:var(--brand-tint)}
+.home-row:hover .jump-btn-primary{background:var(--brand-hover);border-color:var(--brand-hover)}
 .home-row-text{flex:1;min-width:0}
 .home-row-text b{display:block;font-size:14px;font-weight:650;line-height:1.35}
-.home-row-text .note{margin-top:1px}
-.home-row .btn{flex:none;padding:7px 13px;min-height:38px}
+.home-row-text .note{display:block;margin-top:1px}
+.jump-btn-primary{background:var(--brand);border-color:var(--brand);color:#ffffff}
 .date-row{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:baseline;
-  padding:9px 0;border-top:1px solid var(--line-soft)}
+  padding:6px 0;border-top:1px solid var(--line-soft)}
 .date-row:first-child{border-top:0}
 .date-row .when{font-size:11.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--brand)}
 .date-row b{font-size:14px;font-weight:650;line-height:1.35;min-width:0}
 .jump-row{appearance:none;width:100%;display:flex;align-items:center;gap:10px;text-align:left;
   background:none;border:0;border-top:1px solid var(--line-soft);color:var(--ink);
-  padding:11px 0;cursor:pointer}
+  padding:8px 0;cursor:pointer}
 .jump-card .jump-row:first-child{border-top:0}
 .jump-row:hover .jump-btn{background:var(--brand-tint)}
 .jump-text{flex:1;min-width:0}
@@ -278,8 +284,10 @@ details.stage[open] > summary span:first-child::after{content:" \2212"}
 .jump-btn{flex:none;display:inline-flex;align-items:center;border:1px solid var(--line);
   background:var(--surface);color:var(--brand);font-size:13px;font-weight:600;
   border-radius:999px;padding:7px 13px;min-height:38px;white-space:nowrap}
-/* The sticky topbar would otherwise cover the heading a jump lands on. */
-.jump-target{scroll-margin-top:88px}
+/* The sticky topbar would otherwise cover the heading a jump lands on.
+   The slimmed one-row topbar is 64px tall plus the safe-area inset;
+   leave a further 20px of air under it. */
+.jump-target{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
 @media (max-width:380px){
   .date-row{grid-template-columns:104px 1fr}
 }
@@ -288,10 +296,17 @@ details.stage[open] > summary span:first-child::after{content:" \2212"}
    refresh, so the header carries one on every tab, and the sign-in / lock
    screens get it too. The whole button is the tap target, at least 44px
    tall, and it spins while the new version is being fetched. */
-.topbar{flex-wrap:wrap;row-gap:8px}
-.topbar>div:first-child{flex:1 1 150px;min-width:0}
-.topbar-actions{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;align-items:center}
-button.refresh-btn,.topbar-actions button.refresh-btn{min-height:44px;padding:8px 14px;gap:6px;font-size:13px;font-weight:650;
+/* One-row header (Duy, 20/12/2026): title, Refresh, App Lock and Sign out
+   share a single 44px row instead of wrapping to a second row. The title
+   and subtitle truncate with an ellipsis rather than pushing the actions
+   down; the full subtitle still names the tab in the bottom nav. */
+.topbar{flex-wrap:nowrap}
+.topbar>div:first-child{flex:1 1 auto;min-width:0}
+.topbar h1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0}
+.topbar-actions{display:flex;gap:6px;flex:none;flex-wrap:nowrap;justify-content:flex-end;align-items:center}
+.topbar-actions .btn{padding:8px 10px;font-size:12.5px}
+button.refresh-btn,.topbar-actions button.refresh-btn{min-height:44px;padding:8px 12px;gap:6px;font-size:13px;font-weight:650;
   color:var(--brand,var(--navy));background:var(--surface);border:1px solid var(--line);
   border-radius:999px;cursor:pointer}
 .refresh-btn:hover{border-color:var(--brand,var(--navy))}

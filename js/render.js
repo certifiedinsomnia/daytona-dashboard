@@ -286,24 +286,24 @@ export function renderAll(data, ui = {}) {
       <p class="note">${esc(meta)}</p></div></div>`).join("")}</article>
 
     ${onIt.length ? `<div class="section-head"><h2>Muse is on it</h2><span class="note">checked every hour</span></div>
-    <article class="card home-card">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<div class="home-row">
-      <div class="home-row-text"><b>${esc(f.reason)}</b>
-      <p class="note">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</p></div>
-      <button class="btn" type="button" data-open-listing="${esc(l.id)}">Sheet &rsaquo;</button>
-    </div>`; }).join("")}</article>` : ""}
+    <article class="card home-card">${onIt.map((l) => { const f = openFollowUp(l, ui); return `<button class="home-row" type="button" data-open-listing="${esc(l.id)}">
+      <span class="home-row-text"><b>${esc(f.reason)}</b>
+      <span class="note">${tx(l.title)} · asked ${esc(whenFull(f.requestedAt))}</span></span>
+      <span class="jump-btn">Sheet &rsaquo;</span>
+    </button>`; }).join("")}</article>` : ""}
 
     <div class="section-head"><h2>Next actions</h2>${actions.length ? `<span class="note">top ${Math.min(3, actions.length)}</span>` : ""}</div>
-    ${actions.length ? `<article class="card home-card">${actions.slice(0, 3).map(({ l, text }) => `<div class="home-row">
-      <div class="home-row-text"><b>${tx(l.title)}</b>
-      <p class="note">${esc(text)} · ${perMonth(l.price)}</p></div>
-      <button class="btn btn-primary" type="button" data-open-listing="${esc(l.id)}">Sheet &rsaquo;</button>
-    </div>`).join("")}
+    ${actions.length ? `<article class="card home-card">${actions.slice(0, 3).map(({ l, text }) => `<button class="home-row" type="button" data-open-listing="${esc(l.id)}">
+      <span class="home-row-text"><b>${tx(l.title)}</b>
+      <span class="note">${esc(text)} · ${perMonth(l.price)}</span></span>
+      <span class="jump-btn jump-btn-primary">Sheet &rsaquo;</span>
+    </button>`).join("")}
       ${jumpRow(`All ${actionStage.toLowerCase()} listings`, "Every stage, nearest first", "pipeline", stageId(actionStage))}
     </article>` : `<article class="card home-card"><p class="note">Nothing is shortlisted yet, so there's no honest next action.</p>
       ${jumpRow("New listings", "Shortlist one to get started", "pipeline", stageId("New"))}</article>`}
 
-    <div class="section-head"><h2>Key dates</h2><span class="note">next ${Math.min(4, upcoming.length)} of ${upcoming.length}</span></div>
-    <article class="card home-card">${upcoming.slice(0, 4).map((m) => `<div class="date-row">
+    <div class="section-head"><h2>Key dates</h2><span class="note">next ${Math.min(3, upcoming.length)} of ${upcoming.length}</span></div>
+    <article class="card home-card">${upcoming.slice(0, 3).map((m) => `<div class="date-row">
       <span class="when">${esc(m.date)}</span><b>${esc(m.label)}</b></div>`).join("")}
       ${jumpRow("Key dates and events", "Speedweeks, Bike Week, spring break, rechecks", "pipeline", "keyDatesSection")}
     </article>
