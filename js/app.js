@@ -85,6 +85,32 @@ function formatSyncTime(iso) {
     hour: "numeric", minute: "2-digit", hour12: true,
   }).replace(/\s?(AM|PM)/i, (m) => m.trim().toLowerCase());
 }
+/* Owner-only build line: created only inside the unlocked owner app, and
+   removed again by clearSensitiveDom, so it never exists on a gate screen.
+   APP_VERSION matches the service worker cache name in sw.js. */
+const APP_VERSION = "v11";
+function fmtOwnerTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-US", {
+    month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit", hour12: true,
+  }).replace(/\s?(AM|PM)/i, (m) => m.trim().toLowerCase());
+}
+
+function renderOwnerMeta() {
+  const app = $("#app");
+  if (!app || app.hidden) return;
+  let el = document.getElementById("ownerMeta");
+  if (!el) {
+    el = document.createElement("footer");
+    el.id = "ownerMeta";
+    el.className = "owner-meta";
+    app.appendChild(el);
+  }
+  const when = state.cacheSyncedAt ? ` · Data updated ${fmtOwnerTime(state.cacheSyncedAt)}` : "";
+  el.textContent = `${APP_VERSION}${when}`;
+}
 function setDataStatus(message = "") {
   const el = $("#dataStatus");
   if (!el) return;
@@ -290,6 +316,7 @@ function clearSensitiveDom() {
   state.cacheSyncedAt = "";
   setDataStatus("");
   $$(".tab-page").forEach((el) => { el.innerHTML = ""; });
+  const om = document.getElementById("ownerMeta"); if (om) om.remove();
   const dlg = $("#sheet");
   if (dlg.open) dlg.close();
   dlg.innerHTML = "";
@@ -577,6 +604,7 @@ function render() {
   const searchFocused = document.activeElement?.matches?.("[data-search]");
   const pages = renderAll(state.data, uiState());
   for (const [key, html] of Object.entries(pages)) $(`[data-page="${key}"]`).innerHTML = html;
+  renderOwnerMeta();
   // The CSP (style-src 'self') blocks inline style attributes, so bar
   // widths travel as data attributes and get applied through the CSSOM,
   // which the policy allows. Without this every bar renders full width.
